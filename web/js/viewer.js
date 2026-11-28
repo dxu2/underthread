@@ -10,7 +10,9 @@
   const phoneQ = matchMedia("(max-width: 760px), (hover: none) and (pointer: coarse)");   // phone UI: no zoom buttons, PDF as cover + 新标签打开 (iOS iframes show page 1 only)
   // what opens the viewer: [data-lb] thumbnails, plus PDF links in attachment strips and the asset library,
   // plus .md / .txt attachments (t-md-viewer: read in place, .md through the cards' own md(), .txt as preformatted text)
-  const SEL = '[data-lb], .atts a[href$=".pdf" i], a.lib-doc[href$=".pdf" i], .atts a[href$=".md" i], .atts a[href$=".txt" i]';
+  /* t-inapp-html: plus .html / .htm attachments, shown in a sandboxed iframe (allow-scripts only: an opaque origin, no board, no cookies, no /api) */
+  const SEL = '[data-lb], .atts a[href$=".pdf" i], a.lib-doc[href$=".pdf" i], .atts a[href$=".md" i], .atts a[href$=".txt" i], .atts a[href$=".html" i], .atts a[href$=".htm" i], a.lib-doc[href$=".html" i]';
+  const FRAMED = /^(pdf|doc|html)$/;   /* not an image: no zoom, no share-sheet save, no image prefetch */
   const DOCMAX = 200 * 1024;   // a bigger text file shows its first ~200 KB, a note, and a link to the raw file
   let rangeOK = null;   // new server (Range-aware) answers /api/thumb?p=none with 403; the old one has no such route (404)
   function detect() {
@@ -42,11 +44,11 @@
 
   function entry(el) {
     const url = el.dataset.lb || el.getAttribute("href") || "";
-    const pdf = !el.dataset.lb && /\.pdf$/i.test(url), doc = !el.dataset.lb && /\.(md|txt)$/i.test(url);
+    const pdf = !el.dataset.lb && /\.pdf$/i.test(url), doc = !el.dataset.lb && /\.(md|txt)$/i.test(url), html = !el.dataset.lb && /\.html?$/i.test(url);
     const t = el.closest(".lib-t"), cap = t && $(".lib-cap[data-item]", t);
     let name = el.dataset.name || "";
     if (!name) { const sm = $("small", el); name = (sm ? sm.textContent : el.textContent).replace(/^\s*📎\s*/, "").trim(); }
-    return { url, kind: pdf ? "pdf" : doc ? "doc" : el.dataset.kind, name, item: el.dataset.libItem || (pdf && cap ? cap.dataset.item : "") || "", title: el.dataset.libTitle || "", path: el.dataset.libPath || "" };
+    return { url, kind: pdf ? "pdf" : doc ? "doc" : html ? "html" : el.dataset.kind, name, item: el.dataset.libItem || (pdf && cap ? cap.dataset.item : "") || "", title: el.dataset.libTitle || "", path: el.dataset.libPath || "" };
   }
   function collect(a) {
     const box = a.closest(".atts, .pending-att, .lib-g") || a.parentElement;   // .lib-g: one day of the asset library (t-imp29-p4)
@@ -106,8 +108,8 @@
     const it = items[idx], st = $(".lb-stage", root), phone = phoneQ.matches;
     stopVideo(); zoom = { s: 1, x: 0, y: 0 }; pct();
     root.classList.toggle("is-video", it.kind === "video"); root.classList.toggle("is-pdf", it.kind === "pdf");
-    root.classList.toggle("is-doc", it.kind === "doc");
-    root.classList.toggle("is-img", it.kind !== "video" && !/^(pdf|doc)$/.test(it.kind)); root.classList.toggle("ph", phone);
+    root.classList.toggle("is-doc", it.kind === "doc"); root.classList.toggle("is-html", it.kind === "html");
+    root.classList.toggle("is-img", it.kind !== "video" && !FRAMED.test(it.kind)); root.classList.toggle("ph", phone);
     cnt();
     const gb = $(".lb-go", root); gb.hidden = !it.item; gb.title = it.title || "";
     $(".lb-att", root).hidden = !(it.path && matchMedia("(max-width: 760px)").matches);   // t-lib-attach: phone only (desktop drags the tile)
@@ -128,6 +130,10 @@
         st.innerHTML = `<div class="lb-pdfc"><img class="lb-cover" src="${thumbOf(it.url, 900)}" alt="${esc(it.name)}" draggable="false" onerror="this.remove()">
           <a class="lb-pdfgo" href="${esc(it.url)}" target="_blank" rel="noopener">${L("新标签打开 PDF", "Open PDF in new tab")}</a></div>`;
       } else st.innerHTML = `<iframe class="lb-media lb-pdf" src="${esc(it.url)}#view=FitH" title="${esc(it.name)}"></iframe>`;
+    } else if (it.kind === "html") {
+      /* t-inapp-html: sandbox="allow-scripts" and NO allow-same-origin. The server also sends its own CSP sandbox for work/ and uploads/ html
+         (t-oss-secreview P1-1), so even a direct load stays opaque. Links that open a new window do not work in here: use 「↗ 新标签」. */
+      st.innerHTML = `<iframe class="lb-media lb-html" src="${esc(it.url)}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(it.name)}"></iframe>`;
     } else if (it.kind === "doc") {
       st.innerHTML = `<div class="lb-doc" tabindex="0"><div class="lb-docin md"><p class="lb-wait">${L("载入中…", "Loading…")}</p></div></div>`;
       const box = $(".lb-docin", st), raw = `<a href="${esc(it.url)}" target="_blank" rel="noopener">${L("打开原文", "Open the raw file")}</a>`;
@@ -158,8 +164,8 @@
   function dropPre() { if (pre && pre.ctl) { try { pre.ctl.abort(); } catch (_) { } } pre = null; }
   function dlLabel() {
     const dl = root && $(".lb-dl", root), it = items[idx]; if (!dl || !it) return;
-    const share = phoneQ.matches && !/^(pdf|doc)$/.test(it.kind) && canShareFiles();
-    dl.textContent = !share ? (phoneQ.matches && it.kind !== "doc" ? L("⤓ 保存原图", "⤓ Save original") : L("⤓ 保存", "⤓ Save")) : pre && pre.state === "loading" ? L("准备中…", "Preparing…") : L("⤓ 保存原图", "⤓ Save original");
+    const share = phoneQ.matches && !FRAMED.test(it.kind) && canShareFiles();
+    dl.textContent = !share ? (phoneQ.matches && !FRAMED.test(it.kind) ? L("⤓ 保存原图", "⤓ Save original") : L("⤓ 保存", "⤓ Save")) : pre && pre.state === "loading" ? L("准备中…", "Preparing…") : L("⤓ 保存原图", "⤓ Save original");
     dl.classList.toggle("wait", !!(share && pre && pre.state === "loading"));
   }
   /* fetch the original into a File; resolves to pre (state ready / big / fail) */
@@ -182,7 +188,7 @@
   }
   function prefetch(it, phone) {
     dropPre();
-    if (!phone || /^(pdf|doc)$/.test(it.kind) || !canShareFiles()) { dlLabel(); return; }
+    if (!phone || FRAMED.test(it.kind) || !canShareFiles()) { dlLabel(); return; }
     grab(it, false); dlLabel();
   }
   function fallbackDL(dl) { dl.dataset.nosh = "1"; dl.click(); delete dl.dataset.nosh; toast(L("已存到 文件 → 下载", "Saved to Files → Downloads")); }
@@ -193,8 +199,8 @@
   // the 「保存原图」 tap. Desktop and no-share browsers keep the plain <a download>.
   function saveClick(e) {
     const dl = e.currentTarget, it = items[idx];
-    if (dl.dataset.nosh || !it || !phoneQ.matches || /^(pdf|doc)$/.test(it.kind) || !canShareFiles()) {
-      if (phoneQ.matches && !dl.dataset.nosh && it && !/^(pdf|doc)$/.test(it.kind)) toast(L("已存到 文件 → 下载", "Saved to Files → Downloads"));
+    if (dl.dataset.nosh || !it || !phoneQ.matches || FRAMED.test(it.kind) || !canShareFiles()) {
+      if (phoneQ.matches && !dl.dataset.nosh && it && !FRAMED.test(it.kind)) toast(L("已存到 文件 → 下载", "Saved to Files → Downloads"));
       return;
     }
     e.preventDefault(); e.stopPropagation();
