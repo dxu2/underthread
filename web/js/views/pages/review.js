@@ -24,6 +24,8 @@ const RV = { pending: null, timer: 0 }, RV_HOLD = 4500;
 const rvCanApprove = it => !!it && it.stage === "review" && (it.kind === "plan" || it.kind === "deliverable");
 /* the card's picture: the first image of the open draft, else of the item's attachments. Shared with the desk lane cards (common.js card, t-web-quest-cards). */
 const cardImg = it => (it.draft_attachments && it.draft_attachments.length ? it.draft_attachments : it.attachments || []).find(p => /^(uploads|work)\/.+\.(png|jpe?g|webp|gif)$/i.test(p));
+/* r-improve-1129 P3: past 24 h the card head says when (昨天 17:35 / 11/27 22:44), not 「36 小时前」 next to 「等了 1 天」 */
+const rvAgo = iso => iso && Date.now() - new Date(iso) >= 23.5 * 36e5 ? whenH(iso) : agoH(iso);   // ago() rounds, so 23.5 h already reads 「24 小时前」
 function reviewCard(it, fresh) {
   const a = agent(it.owner), zh = UI.lang !== "en";
   const img = cardImg(it);
@@ -32,7 +34,7 @@ function reviewCard(it, fresh) {
   const media = img ? `<div class="rv-media"><img src="/api/thumb?p=${encodeURIComponent(img)}&w=780" alt="" loading="lazy" data-fb="${esc(u)}" onerror="imgFb(this,'rm')"><span class="rv-kind">${kind}</span></div>` : "";
   const ok = rvCanApprove(it);
   return `<div class="rv-card${img ? "" : " no-img"}" data-item="${esc(it.id)}">${media}<div class="rv-body">
-    <div class="rv-meta">${av(a, "sm", it.id)}<b>${esc(aname(a))}</b>${fresh ? `<i class="rv-dot"></i>` : ""}<span>· ${t(it.category)} · ${agoH(it.activity || it.updated)}</span>${waitTag(it)}${img ? "" : `<span class="rv-kind sm">${kind}</span>`}</div>
+    <div class="rv-meta">${av(a, "sm", it.id)}<b>${esc(aname(a))}</b>${fresh ? `<i class="rv-dot"></i>` : ""}<span>· ${t(it.category)} · ${rvAgo(it.activity || it.updated)}</span>${waitTag(it)}${img ? "" : `<span class="rv-kind sm">${kind}</span>`}</div>
     <h3>${nrDot(it.id)}${window.Onboard ? Onboard.exT(it) : esc(it.title)}</h3>${it.summary ? `<p>${esc(mailPv(it.summary))}</p>` : ""}${askRow(it)}
     <div class="rv-acts${ok ? "" : " one"}"><button class="rv-open" data-rv-open="${esc(it.id)}">${zh ? "看详情" : "Open"}</button>${ok ? `<button class="rv-ok${openAsks(it).length ? " has-ask" : ""}" data-rv-ok="${esc(it.id)}">${okBtnIn(it)}</button>` : ""}</div>
   </div></div>`;
