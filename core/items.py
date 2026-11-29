@@ -146,8 +146,17 @@ def upsert_item(st, fields, who="manager"):
             it[k] = v
     # r-improve-1118 P1: a plan the user already approved (「批准开工」 in its thread) that comes back to review without an explicit kind
     # is the finished work, not a new plan: make it a deliverable so the big button says 验收 · 关单 instead of 批准开工 again.
+    # r-improve-1128 follow-up: answering the plan's own question (「这 5 条做哪些？」 → 全做) approves it too, when the answer came after the
+    # plan was handed in (draft_at) and this hand-back brings no new draft (a new draft without a kind stays a plan).
+    def _answered_after_plan():
+        if fields.get("draft") is not None:
+            return False
+        at = str(it.get("draft_at") or "")
+        return any(isinstance(a.get("answer"), dict) and a["answer"].get("by") == "me" and str(a["answer"].get("t", "")) >= at
+                   for a in it.get("asks") or [])
     if (not created and fields.get("stage") == "review" and "kind" not in fields and it.get("kind") == "plan"
-            and any(e.get("kind") == "approve" and str(e.get("text", "")).startswith("批准开工") for e in it.get("thread") or [])):
+            and (any(e.get("kind") == "approve" and str(e.get("text", "")).startswith("批准开工") for e in it.get("thread") or [])
+                 or _answered_after_plan())):
         it["kind"] = "deliverable"
     it["updated"] = it["activity"] = now()
     if created:

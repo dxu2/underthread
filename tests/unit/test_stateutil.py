@@ -68,6 +68,32 @@ class ApprovedPlanBack(unittest.TestCase):   # r-improve-1118 P1
             with S.mutate() as st:
                 self.assertEqual(S.upsert_item(st, {"id": "p-3", "stage": "review"}, who="smith")["kind"], "plan")
 
+    def test_plan_approved_by_answering_its_ask_comes_back_as_deliverable(self):   # r-improve-1128 follow-up
+        with Core() as c:
+            S = c.stateutil
+            with S.mutate() as st:
+                it = S.upsert_item(st, {"id": "p-4", "title": "T", "kind": "plan", "stage": "review", "owner": "smith", "draft": "plan v1"})
+                it["draft_at"] = "2026-11-28T10:00:00-08:00"
+                it["asks"] = [{"id": "a1", "q": "做哪些？", "options": ["全做", "不做"], "answer": {"opt": "全做", "by": "me", "t": "2026-11-28T11:00:00-08:00"}}]
+                it["stage"] = "doing"
+            with S.mutate() as st:
+                self.assertEqual(S.upsert_item(st, {"id": "p-4", "stage": "review"}, who="smith")["kind"], "deliverable")
+
+    def test_answer_before_the_plan_or_a_new_plan_draft_keeps_it_a_plan(self):
+        with Core() as c:
+            S = c.stateutil
+            with S.mutate() as st:
+                it = S.upsert_item(st, {"id": "p-5", "title": "T", "kind": "plan", "stage": "review", "owner": "smith", "draft": "plan v2"})
+                it["draft_at"] = "2026-11-28T12:00:00-08:00"   # plan v2 handed in after the earlier answer
+                it["asks"] = [{"id": "a1", "q": "哪天？", "options": ["周一", "周二"], "answer": {"opt": "周一", "by": "me", "t": "2026-11-28T11:00:00-08:00"}}]
+                it["stage"] = "doing"
+            with S.mutate() as st:
+                self.assertEqual(S.upsert_item(st, {"id": "p-5", "stage": "review"}, who="smith")["kind"], "plan")
+            with S.mutate() as st:
+                st_it = S.upsert_item(st, {"id": "p-5", "stage": "doing"}, who="me")
+                st_it["asks"][0]["answer"]["t"] = "2026-11-28T13:00:00-08:00"
+            with S.mutate() as st:
+                self.assertEqual(S.upsert_item(st, {"id": "p-5", "stage": "review", "draft": "plan v3"}, who="smith")["kind"], "plan")
 
 class Writes(unittest.TestCase):
     def test_upsert_creates_then_updates_one_card_and_bumps_rev(self):
