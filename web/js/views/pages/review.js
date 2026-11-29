@@ -118,7 +118,52 @@ function arBar(html, undoAttr) {
   if (!b) { b = document.createElement("div"); b.id = "ar-undo"; b.setAttribute("role", "status"); b.hidden = true; document.body.appendChild(b); }
   const zh = UI.lang !== "en";
   b.innerHTML = `<span class="rv-u-tx"><b>${html}</b>${zh ? "4.5 秒后发出" : "sending in 4.5 s"}</span><button type="button" ${undoAttr}>${zh ? "撤销" : "Undo"}</button><i class="rv-u-bar" style="--hold:${RV_HOLD}ms"></i>`;
-  clearTimeout(b._h); b.hidden = false; void b.offsetWidth; b.classList.add("on");
+  clearTimeout(b._h); b.hidden = false; arFloatPlace(b); void b.offsetWidth; b.classList.add("on");
+  clearTimeout(b._p); b._p = setTimeout(() => { if (!b.hidden) arFloatPlace(b); }, 340);   // again once the dock bar has finished folding away (.dup)
+}
+/* t-undo-toast-pos C (for the floating bar only): with a card open, centre it over the detail column right above its dock, so it covers
+   neither the chat column nor the chips; elsewhere (review list groups) the stylesheet place stays */
+function arFloatPlace(b) {
+  const vis = el => { const q = el && el.getBoundingClientRect(); return q && q.width && q.height ? q : null; };   /* .dw-dock is display:contents: anchor on its visible top part */
+  const r = UI.item ? vis(document.querySelector("#drawer .dw-askbar:not([hidden]):not(.dup)")) || vis(document.querySelector("#drawer .composer")) : null;
+  if (!r) { b.style.cssText = ""; return; }
+  const w = Math.min(420, r.width - 16);
+  b.style.cssText = `left:${Math.round(r.left + (r.width - w) / 2)}px;right:auto;width:${Math.round(w)}px;bottom:${Math.round(innerHeight - r.top + 10)}px;top:auto`;
+}
+/* t-undo-toast-pos B: a tapped option's undo row grows in place, right under the chip row that was tapped (detail dock, list card, home
+   row): the eye stays where the finger was and nothing floats over chat. Poll re-renders replace that chip row, so while the pick is held a
+   MutationObserver puts the row back under the new one; the countdown line keeps its phase through a negative animation-delay. */
+const ARI = { el: null, host: null, at: 0, tap: null, mo: null, raf: 0 };
+function arInHost() {
+  const P = AR.pending, t = ARI.tap; if (!P || !t) return null;
+  if (ARI.host && ARI.host.isConnected && ARI.host.getClientRects().length) return ARI.host;
+  const sel = `[data-ask-item="${CSS.escape(P.id)}"][data-ask="${CSS.escape(t.ask)}"][data-ask-opt]`;
+  const all = [...document.querySelectorAll(sel)].map(b => b.closest(".ask-opts")).filter(h => h && h.getClientRects().length);
+  return all.find(h => arZone(h) === t.zone) || all[0] || null;
+}
+const arZone = el => el.closest(".dw-askbar") ? "bar" : el.closest("#drawer") ? "detail" : "page";   // the detail has two chip rows per question (list + dock bar)
+function arPlace() {
+  ARI.raf = 0;
+  const row = ARI.el; if (!row || !AR.pending) return;
+  const h = arInHost(); if (!h) { row.remove(); return; }
+  if (h !== ARI.host) { if (ARI.host) ARI.host.classList.remove("aru-host"); ARI.host = h; }
+  h.classList.add("aru-host");
+  let at = h; while (at.nextElementSibling && at.nextElementSibling.classList.contains("ri14-more")) at = at.nextElementSibling;
+  if (at.nextElementSibling !== row) { const re = row._was; row.classList.toggle("re", !!re); row._was = true;   // re: back after a re-render, no entrance again
+    row.querySelector(".rv-u-bar").style.animationDelay = `-${Date.now() - ARI.at}ms`; at.after(row); }
+}
+function arInShow(html) {
+  const zh = UI.lang !== "en";
+  if (!ARI.el) { ARI.el = document.createElement("div"); ARI.el.id = "ar-in"; ARI.el.className = "aru-in"; ARI.el.setAttribute("role", "status"); }
+  ARI.at = Date.now();
+  ARI.el.innerHTML = `<span class="rv-u-tx"><b>${html}</b>${zh ? "4.5 秒后发出" : "sending in 4.5 s"}</span><button type="button" data-ar-undo>${zh ? "撤销" : "Undo"}</button><i class="rv-u-bar" style="--hold:${RV_HOLD}ms"></i>`;
+  ARI.el.remove(); ARI.el._was = false; arPlace();
+  if (!ARI.mo) { ARI.mo = new MutationObserver(() => { if (!ARI.raf && AR.pending && (!ARI.el.isConnected || !ARI.host || !ARI.host.isConnected)) ARI.raf = requestAnimationFrame(arPlace); });
+    ARI.mo.observe(document.body, { childList: true, subtree: true }); }
+}
+function arInHide() {
+  if (ARI.mo) { ARI.mo.disconnect(); ARI.mo = null; } cancelAnimationFrame(ARI.raf); ARI.raf = 0;
+  if (ARI.el) ARI.el.remove(); if (ARI.host) ARI.host.classList.remove("aru-host"); ARI.host = null; ARI.tap = null;
 }
 /* every chip of this card on screen (list card, home row, detail) shows the held pick, else the stored answer; no page rebuild needed */
 function pickPaint(id) {
@@ -133,7 +178,7 @@ function pickPaint(id) {
    全按推荐: the card stays where it is with the option lit, #ar-undo counts 4.5 s, then the ordinary answer action goes out. Another option on
    the same card replaces that question's pick and restarts the hold; picking the stored answer again drops the pick; a tap on another card
    sends the held one first. The approve / done guard sheet (askGuard) still answers at once. */
-function pickStart(id, askId, opt) {
+function pickStart(id, askId, opt, el) {
   const it = ST.items.find(i => i.id === id), a = it && (it.asks || []).find(q => q.id === askId); if (!a) return;
   if (GRP.pending) grpCommit();
   if (AR.pending && AR.pending.id !== id) arCommit();
@@ -144,10 +189,13 @@ function pickStart(id, askId, opt) {
   if (!P.picks.length) return arUndo();
   pickPaint(id);
   const zh = UI.lang !== "en", one = P.picks.length === 1 ? P.picks[0].opt : null;
-  arBar(one != null ? (zh ? `已选「${esc(one)}」` : `Picked “${esc(one)}”`) : (zh ? `已选 ${P.picks.length} 题` : `${P.picks.length} picked`), "data-ar-undo");
+  arFloatHide();   // t-undo-toast-pos B: a hand pick (also one joining a 全按推荐 hold) shows its undo in place, not floating
+  ARI.tap = { ask: askId, zone: el ? arZone(el) : "page" }; ARI.host = el && el.closest(".ask-opts") || null;
+  arInShow(one != null ? (zh ? `已选「${esc(one)}」` : `Picked “${esc(one)}”`) : (zh ? `已选 ${P.picks.length} 题` : `${P.picks.length} picked`));
   clearTimeout(AR.timer); AR.timer = setTimeout(() => arCommit(), RV_HOLD);
 }
-function arHide() { const b = document.getElementById("ar-undo"); if (b && !b.hidden) { b.classList.remove("on"); clearTimeout(b._h); b._h = setTimeout(() => { b.hidden = true; }, 260); } }
+function arFloatHide() { const b = document.getElementById("ar-undo"); if (b && !b.hidden) { b.classList.remove("on"); clearTimeout(b._h); b._h = setTimeout(() => { b.hidden = true; }, 260); } }
+function arHide() { arFloatHide(); arInHide(); }
 function arStart(id) {
   const it = ST.items.find(i => i.id === id); if (!it) return;
   if (AR.pending) arCommit(); if (GRP.pending) grpCommit();   /* t-ri1113-a P3: one hold at a time (they share #ar-undo) */
@@ -416,6 +464,8 @@ function wireReview() {
     const id = op.dataset.ri13Open; GRP.open.has(id) ? GRP.open.delete(id) : GRP.open.add(id); renderPage();
   }, true);
   document.addEventListener("click", e => {   // capture: a chip inside a card must not also open the card
+    const ui = e.target.closest("#ar-in");   // t-undo-toast-pos: the in-place undo row lives inside cards; never let it open the card
+    if (ui) { e.stopPropagation(); e.preventDefault(); if (e.target.closest("[data-ar-undo]")) arUndo(); return; }
     const o = e.target.closest("[data-ask-opt]"), x = !o && e.target.closest("[data-ask-other]");
     if (!o && !x) return;
     e.stopPropagation(); e.preventDefault();
@@ -424,7 +474,7 @@ function wireReview() {
     const zh = UI.lang !== "en";
     if (o) {
       if (o.disabled) return;
-      if (!o.closest("#modal .ask-guard")) { const p = arPick(id, a.id); if (p === o.dataset.askOpt || (p === undefined && a.answer && a.answer.opt === o.dataset.askOpt)) return; return pickStart(id, a.id, o.dataset.askOpt); }   // r-improve-1125 P1 (a hand pick during 全按推荐 joins that hold and wins over the recommendation)
+      if (!o.closest("#modal .ask-guard")) { const p = arPick(id, a.id); if (p === o.dataset.askOpt || (p === undefined && a.answer && a.answer.opt === o.dataset.askOpt)) return; return pickStart(id, a.id, o.dataset.askOpt, o); }   // r-improve-1125 P1 (a hand pick during 全按推荐 joins that hold and wins over the recommendation)
       if (a.answer && a.answer.opt === o.dataset.askOpt) return;
       o.parentElement.querySelectorAll(".ask-o.on").forEach(b => b.classList.remove("on")); o.classList.add("on");   // instant; the poll then redraws from the stored answer
       api("answer", { item: id, ask: a.id, opt: o.dataset.askOpt })

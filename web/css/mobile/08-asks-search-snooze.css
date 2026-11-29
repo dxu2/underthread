@@ -114,6 +114,11 @@ html.vt-run #drawer, html.vt-run #page { transition: none !important; }
 
 /* ---------- t-ask-rec (phone): undo pill sits above the detail dock ---------- */
 #ar-undo { left: 16px; right: 16px; width: auto; bottom: calc(env(safe-area-inset-bottom) + 150px); }
+/* t-undo-toast-pos B (phone): the picked option on its own line, 「4.5 秒后发出」 under it */
+.aru-in { min-height: 50px; padding: 5px 5px 7px 16px; }
+.aru-in .rv-u-tx { white-space: normal; font-size: var(--fs-13); line-height: 1.35; }
+.aru-in .rv-u-tx b { display: block; margin: 0; font-size: var(--fs-14); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aru-in button { height: 38px; padding: 0 18px; border-radius: 19px; }
 .sec-h .ask-allrec { height: 32px; font-size: var(--fs-14); }
 
 /* t-draft-keep: restored-draft line in the phone dock, and the [草稿] marker in the chat list */
