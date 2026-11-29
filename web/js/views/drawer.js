@@ -402,7 +402,14 @@ function entryHTML(e, it) {
     return `<div class="cs-card" data-t="${esc(e.t)}" data-ti="${e._i}" style="--acc:${esc(acc)}"><div class="cs-h">${av(agent(e.who), "sm")}<span class="nm">${esc(whoName(e.who))}</span><span class="at">@${esc(whoName(e.to || "me"))}</span><span class="tm">· ${hm(e.t)}</span></div>
       <div class="md">${md(e.text)}</div>${attHTML(e.attachments)}</div>`;
   }
-  return `<div class="cs-line ${esc(e.kind || "")}" data-ti="${e._i}"><div class="in"><span class="tm">${hm(e.t)}</span>${e.who === "me" ? av("me", "sm") : av(agent(e.who), "sm")}<span class="nm">${esc(whoName(e.who))}</span><span class="tx">${md.refs(esc(e.kind === "event" ? evText(e.text) : srvT(e.text, true)))}${attHTML(e.attachments)}</span></div></div>`;
+  return `<div class="cs-line ${esc(e.kind || "")}" data-ti="${e._i}"><div class="in"><span class="tm">${hm(e.t)}</span>${e.who === "me" ? av("me", "sm") : av(agent(e.who), "sm")}<span class="nm">${esc(whoName(e.who))}</span><span class="tx">${md.refs(esc(e.kind === "event" ? askEvShort(e.text, it) || evText(e.text) : srvT(e.text, true)))}${attHTML(e.attachments)}</span></div></div>`;
+}
+/* r-improve-1129 P4: while a question is still open, its 「提问 · q（A（推荐） / B / …）」 line shows only the question: the options are in the
+   question bar right below. Answered or withdrawn -> the full line again. Display only; the stored event keeps every option. */
+function askEvShort(text, it) {
+  if (!it || !/^提问 · /.test(text || "")) return "";
+  const a = openAsks(it).find(q => text.startsWith(`提问 · ${q.q}（`)); if (!a) return "";
+  return UI.lang === "en" ? `Asked · ${a.q} · waiting for your pick` : `提问 · ${a.q} · 待你选`;
 }
 // t-event-zh: system lines in a card's 动态 read in Chinese (display only; state keeps the original text).
 // "stage todo → doing" -> 「开工 · 待办 → 进行中」 (verb by the target stage), "created · X" -> 「建卡 · X」. English UI keeps the original.
