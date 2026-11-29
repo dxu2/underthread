@@ -240,4 +240,4 @@ function wireMail2() {
   });
 }
 
-export { mailGroups, tablePv, mailPv, sumPv, LOG_ZH, logText, logRows, REV_MAIL, cardLine, mailRep, mailRow, mailFiltered, MB, mailboxEls, mbGroups, mbCard, mbRow, renderMailbox, openMailbox, closeMailbox, wkFrom, homeCounts, nrMail, nrCard, newReplies, nrDot, nrFirst, nrBlock, chatMail, chatSeenSrv, srvSeen, seenOf, unreadOf, unreadTag, chatMailRead, itemMailRead, doneMailRead, nrRead, wireMail, wireMail2 };
+export { sansName, mailGroups, tablePv, mailPv, sumPv, LOG_ZH, logText, logRows, REV_MAIL, cardLine, mailRep, mailRow, mailFiltered, MB, mailboxEls, mbGroups, mbCard, mbRow, renderMailbox, openMailbox, closeMailbox, wkFrom, homeCounts, nrMail, nrCard, newReplies, nrDot, nrFirst, nrBlock, chatMail, chatSeenSrv, srvSeen, seenOf, unreadOf, unreadTag, chatMailRead, itemMailRead, doneMailRead, nrRead, wireMail, wireMail2 };

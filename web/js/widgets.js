@@ -5,6 +5,7 @@
 // above it. Layout (order, size, hidden) is per browser in localStorage rt.widgets; 编辑小组件 = remove / size / move / add back.
 (() => {
   const A = () => window.App;
+  const sn = (t, a) => A().sansName ? A().sansName(t, a && A().aname(a)) : t;   /* r-improve-1129 P2 */
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const ms = x => Date.parse(x) || 0;
   const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -163,7 +164,7 @@
         return eb("review", null, true) + `<div class="wg-big">${D.waiting.length}</div><div class="wg-sub">${en() ? "oldest waiting" : "最久等了"} ${waitAgo(o)}</div><div class="wg-more clamp2" data-item="${esc(o.id)}">${esc(o.title)}</div>`; }
       const W2 = s === "w", L = D.waiting, { n, foot } = W2 ? { n: L.length > 4 ? 10 : 4, foot: true } : fitM(s, L.length, 5);   /* t-section-titles: full width = two columns of up to 4 rows */
       const row = i => { const a = A().agent(i.owner);
-        return `<div class="wg-row" data-item="${esc(i.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${A().nrDot ? A().nrDot(i.id) : ""}${window.Onboard ? Onboard.exT(i) : esc(i.title)}<small>${esc(A().aname(a))} · ${en() ? "waiting" : "等了"} ${waitAgo(i)}${askN(i) ? (en() ? ` · ${askN(i)} question${askN(i) > 1 ? "s" : ""}` : ` · ${askN(i)} 个问题`) : ""}</small></div>${i.snoozed ? `<span class="wg-tg snz">${en() ? "Snoozed" : "推迟过"}</span>` : ""}<span class="wg-tg${i.kind === "plan" && !isQ(i) ? "" : " hot"}">${kindL(i)}</span></div>`; };
+        return `<div class="wg-row" data-item="${esc(i.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${A().nrDot ? A().nrDot(i.id) : ""}${window.Onboard ? Onboard.exT({ ...i, title: sn(i.title, a) }) : esc(sn(i.title, a))}<small>${esc(A().aname(a))} · ${en() ? "waiting" : "等了"} ${waitAgo(i)}${askN(i) ? (en() ? ` · ${askN(i)} question${askN(i) > 1 ? "s" : ""}` : ` · ${askN(i)} 个问题`) : ""}</small></div>${i.snoozed ? `<span class="wg-tg snz">${en() ? "Snoozed" : "推迟过"}</span>` : ""}<span class="wg-tg${i.kind === "plan" && !isQ(i) ? "" : " hot"}">${kindL(i)}</span></div>`; };
       /* t-ri1113-a P3: the same sweep question on 3+ cards is one group row (2 row slots, its buttons answer them all); 逐张看 lists them under it.
          A medium tile has no room for the buttons: the group is one compact row there and a click opens the board. */
       const E = A().askGroups ? A().askGroups(L) : L.map(it => ({ it }));
@@ -182,7 +183,7 @@
     busy(s, D) {
       if (s === "s") { const B = D.busy, m = B[0], bw = Math.min(100, Math.round((Date.now() - ms(m.since)) / 6e4 / 120 * 100));   /* t-home-sml S: stacked faces + who is on what */
         return eb("busy", en() ? `${B.length} busy` : `${B.length} 人在忙`) + `<div class="sml-stack">${B.slice(0, 4).map(x => `<img class="wg-av" src="${A().avatarUrl(x.a)}" alt="" data-chat="${esc(x.a.id)}">`).join("")}</div>`
-          + `<div class="sml-who" data-item="${esc(m.it.id)}"><b>${esc(A().aname(m.a))}</b><span>${esc(m.it.title)}</span></div><i class="sml-bar"><em style="width:${bw}%"></em></i>`; }
+          + `<div class="sml-who" data-item="${esc(m.it.id)}"><b>${esc(A().aname(m.a))}</b><span>${esc(sn(m.it.title, m.a))}</span></div><i class="sml-bar"><em style="width:${bw}%"></em></i>`; }
       const B = D.busy, m = B[0], a = m.a, side = B.slice(1, s === "l" ? 3 : 1), more = B.length - 1 - side.length, multi = B.length > 1;
       const bar = x => Math.min(100, Math.round((Date.now() - ms(x.since)) / 6e4 / 120 * 100));   // elapsed, on a 2-hour scale
       /* t-ut-avatar-working: under Underthread the card shows the needle-thread patch (avatars/ut/_s, the 4-frame work sheet when the role has one)
@@ -196,8 +197,8 @@
         : `<div class="wg-bg" style="background-image:url('${art(a)}')"></div><div class="wg-sh"></div>`) + `
         <div class="wg-top">${eb("busy", en() ? `${B.length} busy` : `${B.length} 人在忙`)}</div>
         <div class="wg-in"><h3 data-chat="${esc(a.id)}"><span class="wg-hn">${esc(A().aname(a))}</span><small>${esc(A().atitle(a) || "")}</small>${A().qBadge ? A().qBadge(a.id) : ""}</h3>
-        <div class="wg-job" data-item="${esc(m.it.id)}" style="--wg-fd:-${Date.now() % 2400}ms"><span>${esc(m.it.title)}</span><b>${hm(m.since)} ${en() ? "start" : "起"} · ${ago(m.since)} ›</b></div>
-        ${side.length || more > 0 ? `<div class="wg-side">${side.map(x => `<div class="wg-sr" data-item="${esc(x.it.id)}"><img src="${A().avatarUrl(x.a)}" alt="" data-chat="${esc(x.a.id)}"><div class="st"><b><span class="wg-nm">${esc(A().aname(x.a))}</span>${A().qBadge ? A().qBadge(x.a.id) : ""}</b><span>${esc(x.it.title)}</span><i><em style="width:${bar(x)}%"></em></i></div><time>${ago(x.since)}</time></div>`).join("")}${more > 0 ? `<div class="wg-sr plus" data-go="board">${en() ? `+${more} more working ›` : `+${more} 人在忙 · 看全部 ›`}</div>` : ""}</div>` : ""}</div>`;
+        <div class="wg-job" data-item="${esc(m.it.id)}" style="--wg-fd:-${Date.now() % 2400}ms"><span>${esc(sn(m.it.title, m.a))}</span><b>${hm(m.since)} ${en() ? "start" : "起"} · ${ago(m.since)} ›</b></div>
+        ${side.length || more > 0 ? `<div class="wg-side">${side.map(x => `<div class="wg-sr" data-item="${esc(x.it.id)}"><img src="${A().avatarUrl(x.a)}" alt="" data-chat="${esc(x.a.id)}"><div class="st"><b><span class="wg-nm">${esc(A().aname(x.a))}</span>${A().qBadge ? A().qBadge(x.a.id) : ""}</b><span>${esc(sn(x.it.title, x.a))}</span><i><em style="width:${bar(x)}%"></em></i></div><time>${ago(x.since)}</time></div>`).join("")}${more > 0 ? `<div class="wg-sr plus" data-go="board">${en() ? `+${more} more working ›` : `+${more} 人在忙 · 看全部 ›`}</div>` : ""}</div>` : ""}</div>`;
     },
     replies(s, D) {
       if (s === "s") { const g = D.nr[0], m = g.ms[g.ms.length - 1], a = A().agent(m.agent);   /* t-home-sml S: unread count + the latest one */
@@ -232,7 +233,7 @@
         if (!t) return ""; const d = new Date(t), td = new Date().toDateString(), tm = new Date(Date.now() + 864e5).toDateString();
         const day = d.toDateString() === td ? (en() ? "today" : "今天") : d.toDateString() === tm ? (en() ? "tomorrow" : "明天") : (en() ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getMonth() + 1}月${d.getDate()}日`);
         return `<small>${en() ? `next ${day} ${hm(t)}` : `下次 ${day} ${hm(t)}`}</small>`; };
-      return eb("ongoing", D.ongoing.length) + D.ongoing.slice(0, s === "s" ? 2 : s === "l" ? 6 : 3).map(i => `<div class="wg-row tight${s === "l" ? " sml-on" : ""}" data-item="${esc(i.id)}"><div class="t">${esc(i.title)}${nx(i)}</div>${isR(i) ? `<span class="wg-tg">${paused(i) ? (en() ? "Paused" : "暂停") : (en() ? "Daily" : "每天")}</span>` : ""}</div>`).join("");
+      return eb("ongoing", D.ongoing.length) + D.ongoing.slice(0, s === "s" ? 2 : s === "l" ? 6 : 3).map(i => `<div class="wg-row tight${s === "l" ? " sml-on" : ""}" data-item="${esc(i.id)}"><div class="t">${esc(sn(i.title, A().agent ? A().agent(i.owner) : null))}${nx(i)}</div>${isR(i) ? `<span class="wg-tg">${paused(i) ? (en() ? "Paused" : "暂停") : (en() ? "Daily" : "每天")}</span>` : ""}</div>`).join("");
     },
     recent(s, D) {   /* t-section-titles: the five cards that moved last, as small tiles; a click opens the card */
       return eb("recent") + `<div class="sct-tiles">${D.recent.map(i => { const a = A().agent(i.owner);
