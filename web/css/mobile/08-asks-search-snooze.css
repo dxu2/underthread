@@ -185,3 +185,4 @@ body.kb .dw-toc:not(.open) { display: none; }
 
 /* t-phone-snooze-gap (user 11-21): the 「1 snoozed · back …」 pill sat on the sort row's rule (margin 0 0 12px); give it the same 12px breathing room above */
 .ph-bar + .snz-line { margin: 12px 0 4px; }
+#drawer .dw-askbar .ask-rt .ask-dmore { padding: 4px 11px; font-size: var(--fs-13); }   /* r-improve-1129 P1: thumb-sized on phones */

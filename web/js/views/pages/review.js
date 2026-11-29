@@ -236,12 +236,15 @@ function askRow(it, dock, tail) {   /* tail (t-web-quest-cards-p2, desk lane car
   const oa = openAsks(it); if (!oa.length) return "";
   const zh = UI.lang !== "en", a = oa[0], n = oa.length - 1;
   /* t-ri1114-a P4: list cards clamp the question to 2 lines (ri14-clamp) and 「+N」 is a button that opens the card at 「要你拿主意」 */
-  const more = !n ? "" : dock ? `<span class="ask-more">+${n}</span>` : `<button type="button" class="ri14-more" data-askjump="${esc(it.id)}">${zh ? `还有 ${n} 题` : `${n} more`}<span aria-hidden="true">›</span></button>`;
-  return `<div class="ask-row${dock ? "" : " ri14-clamp"}"><div class="ask-rt"><i></i><b>${zh ? `${oa.length} 个问题要你选` : `${oa.length} question${oa.length > 1 ? "s" : ""} for you`}</b><span><span class="ask-sep"> · </span>${esc(a.q)}</span></div>${tail ? askChips(it, a, " sm", more) : askChips(it, a, " sm") + more}</div>`;
+  /* r-improve-1129 P1: in the dock the rest used to be an inert 「+N」; now a 「还有 N 题 ›」 button in the title line that scrolls up to 「要你拿主意」 */
+  const more = !n || dock ? "" : `<button type="button" class="ri14-more" data-askjump="${esc(it.id)}">${zh ? `还有 ${n} 题` : `${n} more`}<span aria-hidden="true">›</span></button>`;
+  const dmore = n && dock ? `<button type="button" class="ri14-more ask-dmore" data-askjump="${esc(it.id)}">${zh ? `还有 ${n} 题 ›` : `${n} more ›`}</button>` : "";
+  return `<div class="ask-row${dock ? "" : " ri14-clamp"}"><div class="ask-rt"><i></i><b>${zh ? `${oa.length} 个问题要你选` : `${oa.length} question${oa.length > 1 ? "s" : ""} for you`}</b>${dmore}<span><span class="ask-sep"> · </span>${esc(a.q)}</span></div>${tail ? askChips(it, a, " sm", more) : askChips(it, a, " sm") + more}</div>`;
 }
 /* t-ri1114-a P4: 「还有 N 题 ›」 on a list card opens the card scrolled to 「要你拿主意」 (same placing as seekItem) */
 function askJump(id) {
-  openItem(id); let tries = 0, set = -1;
+  if (UI.item !== id) openItem(id);   /* r-improve-1129 P1: from the open card's own dock, don't reopen it (that rebuilt the bar and folded it) */
+  let tries = 0, set = -1;
   const place = () => {
     const sc = $("#drawer .dw-scroll"), h = sc && UI.item === id ? $(".ask-h", sc) : null; if (!h) return false;
     DW.pin = false; DW.jumpT = 0;
@@ -264,7 +267,8 @@ function askFold(ab, it) {
   if (rt) { rt.setAttribute("role", "button"); rt.tabIndex = 0; rt.setAttribute("aria-expanded", String(open)); rt.insertAdjacentHTML("beforeend", ASK_CV); }
 }
 function askFoldWire(ab) {
-  const tg = e => { const rt = e.target.closest(".ask-rt"); if (!rt || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
+  const tg = e => { const rt = e.target.closest(".ask-rt"); if (e.target.closest("[data-askjump]")) return;   /* r-improve-1129 P1: the 「还有 N 题」 button jumps, it doesn't fold */
+    if (!rt || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault(); ab._open = ab.classList.contains("fold"); ab.classList.toggle("fold", !ab._open); rt.setAttribute("aria-expanded", String(ab._open)); };
   ab.addEventListener("click", tg); ab.addEventListener("keydown", tg);
 }
