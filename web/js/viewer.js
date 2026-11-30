@@ -131,9 +131,11 @@
           <a class="lb-pdfgo" href="${esc(it.url)}" target="_blank" rel="noopener">${L("新标签打开 PDF", "Open PDF in new tab")}</a></div>`;
       } else st.innerHTML = `<iframe class="lb-media lb-pdf" src="${esc(it.url)}#view=FitH" title="${esc(it.name)}"></iframe>`;
     } else if (it.kind === "html") {
-      /* t-inapp-html: sandbox="allow-scripts" and NO allow-same-origin. The server also sends its own CSP sandbox for work/ and uploads/ html
-         (t-oss-secreview P1-1), so even a direct load stays opaque. Links that open a new window do not work in here: use 「↗ 新标签」. */
-      st.innerHTML = `<iframe class="lb-media lb-html" src="${esc(it.url)}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(it.name)}"></iframe>`;
+      /* t-inapp-html: sandbox WITHOUT allow-same-origin, so the page stays opaque (no cookies, its POSTs carry Origin: null and the guard refuses
+         them). The server also sends its own CSP sandbox for work/ and uploads/ html (t-oss-secreview P1-1) and the browser applies the
+         intersection, so the popup flags must be here too or target="_blank" links do nothing. Report authors: give every outside link
+         target="_blank"; a plain link would load inside this frame (many sites refuse to be framed). No top navigation: it would replace the board. */
+      st.innerHTML = `<iframe class="lb-media lb-html" src="${esc(it.url)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="${esc(it.name)}"></iframe>`;
     } else if (it.kind === "doc") {
       st.innerHTML = `<div class="lb-doc" tabindex="0"><div class="lb-docin md"><p class="lb-wait">${L("载入中…", "Loading…")}</p></div></div>`;
       const box = $(".lb-docin", st), raw = `<a href="${esc(it.url)}" target="_blank" rel="noopener">${L("打开原文", "Open the raw file")}</a>`;
