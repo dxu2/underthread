@@ -185,7 +185,7 @@ function rulesBlock() {
     const who = common ? `<span class="av lg rl-team" title="${en ? "Team-wide" : "全员"}">${en ? "ALL" : "全员"}</span>` : av(agent(l.agent), "lg");
     const nm = common ? (en ? "Everyone" : "全员") : aname(agent(l.agent));
     const link = it ? `<a href="#" class="rl-src" data-item="${esc(it.id)}">${esc(it.title)}</a>` : "";
-    const dim = [it ? it.title : "", l.t ? l.t.slice(0, 10) : ""].filter(Boolean).join(" · ");
+    const dim = l.t ? (en ? `proposed ${when(l.t)}` : `${when(l.t)} 提`) : "";   /* r-improve-1129 P5: the card title is already the link above; the date reads like every other time */
     return `<div class="rl-row ${common ? "common" : ""}">${who}<div class="rl-main"><div class="rl-top"><span class="rl-tag">${common ? (en ? "Team" : "全员") : (en ? "Rule" : "规则")}</span>${common ? `<span class="rl-tag">${en ? "Rule" : "规则"}</span>` : ""}<b class="rl-nm">${esc(nm)}</b>${link}</div>
       <div class="rl-tx">${esc(srvT(l.text))}</div><div class="rl-dim dim">${esc(dim)}</div></div>
       <div class="rl-bt"><button class="btn-s" data-lesson="${esc(l.id)}" data-d="adopt">${t("adopt")}</button><button class="btn-s" data-lesson="${esc(l.id)}" data-d="drop">${t("drop")}</button></div></div>`;

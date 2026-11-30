@@ -158,6 +158,10 @@ body.resizing #layout { transition: none; }
 #lb img.lb-alpha { background-color: #f3f1ec; background-image: conic-gradient(#e2dfd8 25%, transparent 0 50%, #e2dfd8 0 75%, transparent 0); background-size: 20px 20px; }
 #lb video.lb-media { width: 100%; height: 100%; background: transparent; }
 #lb iframe.lb-pdf { width: 100%; height: 100%; border: 0; background: #fff; }
+/* t-inapp-html: an .html attachment fills the viewer (near full screen on desk, full on phone); its page scrolls by itself */
+#lb.is-html:not(.ph) .lb-frame { inset: 2.5vh 2vw; }   /* phone keeps its own near-full frame with the safe areas */
+#lb.is-html .lb-stage { place-items: stretch; padding: 0 10px 10px; }
+#lb iframe.lb-html { width: 100%; height: 100%; border: 0; border-radius: 12px; background: #fff; touch-action: auto; }
 #lb .lb-pdfc { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; width: 100%; height: 100%; min-height: 0; }
 #lb .lb-cover { max-width: 100%; max-height: calc(100% - 70px); min-height: 0; border-radius: 10px; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
 #lb .lb-pdfgo { display: inline-flex; align-items: center; height: 46px; padding: 0 24px; border-radius: 23px; background: var(--accent); color: var(--accent-ink); font: 600 var(--fs-15)/1 var(--f-sys); text-decoration: none; }

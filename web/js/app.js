@@ -16,7 +16,7 @@ import { chatList, renderChat, setChat, wireChat } from "./views/chat.js";
 import { DW, backItem, closeItem, dwSig, openItem, renderDrawer, seekChat, seekItem, snzLine, snzMenu, snzText, wireDrawer } from "./views/drawer.js";
 import { TOOL_EXTRA, fmtTok, renderHeader, renderTool, roleUsage, ruHTML, soulHTML, toolBadge, toolLine, toolWhat, usage, wireHeader } from "./views/header.js";
 import { SET_TABS, contentMode, counts, renderLeft, rtFull, rtShort, schToday, wireLeft } from "./views/left.js";
-import { chatMailRead, mailPv, newReplies, nrDot, renderMailbox, seenOf, tablePv, unreadOf, wireMail, wireMail2 } from "./views/mail.js";
+import { chatMailRead, mailPv, sansName, newReplies, nrDot, renderMailbox, seenOf, tablePv, unreadOf, wireMail, wireMail2 } from "./views/mail.js";
 import { inkEb } from "./views/pages/common.js";
 import { phaseFree, renderPage, wirePages, wirePages2 } from "./views/pages/index.js";
 import { wireLibrary } from "./views/pages/library.js";
@@ -150,6 +150,7 @@ window.App = {
   hasArt: (a, k) => hasArt(a, k), tintOf: a => tintOf(a),   /* t-hr-registry (home.js, widgets.js) */
   UI, get ST() { return ST; }, roll, modalStatus: () => modalStatus(), ghOpen: () => ghOpen(), ghLabel: () => ghLabel(), statusSummary: () => statusSummary(statusRows()), loadHealth: a => loadHealth(a), refreshPage: () => renderPage(), phaseFree, avatarUrl, t, items, agent, aname, atitle, av, when, whenH, agoH, ago, byAct, PLAT, stageLabel, stateTag,
   refresh: async () => { await poll(true); if (!UI.down) await avLoad(true); return !UI.down; },   // t-m2-c ④ pull-to-refresh: a forced full fetch; false = the server did not answer; t-avatar-live-refresh: then reread the avatar manifests
+  sansName: (s, n) => sansName(s, n),   /* r-improve-1129 P2: widgets.js / home.js drop a title's 「<name> · / 常驻 ·」 where the name is already shown */
   tablePv: s => tablePv(s),   // t-chat-table (mobile.js chat list preview)
   mailPv: (s, a) => mailPv(s, a),   /* t-ri1108-a P1 (widgets.js 新回复 rows) */
   srvT: (s, th) => srvT(s, th), quietNight: d => quietNight(d), titleEn: (s, it) => titleEn(s, it), tplSeed: d => tplSeed(d), tplEn: (j, v) => tplEn(j, v),   /* t-i18n-c (market.js) */   /* t-i18n-b: server-written zh -> en at display (transfer.js, market.js) */

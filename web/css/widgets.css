@@ -233,6 +233,9 @@ html[data-home="widgets"] .wg-usage.sz-m .ru-row { padding-top: 2px; padding-bot
 html[data-home="widgets"] .wg-usage .ru-row { grid-template-columns: 22px minmax(0, 96px) 1fr auto; }
 html[data-home="widgets"] .wg-usage :is(.ru-row, .ru-wait).fit-hide { display: none; }
 html[data-home="widgets"] .wg-usage .ru-list { overflow: hidden; }
+/* t-usage-avatar-clip: the hv3 avatar ring is a 2px box-shadow outside the 22px image, and the row's -8px margin puts the image on the list's
+   left edge, so overflow:hidden cut the ring. 3px of padding with the same negative margin gives the ring room; rows stay where they were. */
+html[data-home="widgets"] .wg-usage .ru-list { padding-inline: 3px; margin-inline: -3px; }
 html[data-home="widgets"] .wg-usage .ru-q { border-top: 0; padding-top: 4px; margin-top: auto; gap: 4px 12px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; font-size: var(--fs-12); }
 html[data-home="widgets"] .wg-usage .ru-q > span { flex: none; }
 html[data-home="widgets"] .wg-usage .ru-q .ru-age { margin-left: auto; color: var(--dim); display: inline-flex; align-items: center; gap: 5px; }

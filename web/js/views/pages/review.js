@@ -24,6 +24,8 @@ const RV = { pending: null, timer: 0 }, RV_HOLD = 4500;
 const rvCanApprove = it => !!it && it.stage === "review" && (it.kind === "plan" || it.kind === "deliverable");
 /* the card's picture: the first image of the open draft, else of the item's attachments. Shared with the desk lane cards (common.js card, t-web-quest-cards). */
 const cardImg = it => (it.draft_attachments && it.draft_attachments.length ? it.draft_attachments : it.attachments || []).find(p => /^(uploads|work)\/.+\.(png|jpe?g|webp|gif)$/i.test(p));
+/* r-improve-1129 P3: past 24 h the card head says when (昨天 17:35 / 11/27 22:44), not 「36 小时前」 next to 「等了 1 天」 */
+const rvAgo = iso => iso && Date.now() - new Date(iso) >= 23.5 * 36e5 ? whenH(iso) : agoH(iso);   // ago() rounds, so 23.5 h already reads 「24 小时前」
 function reviewCard(it, fresh) {
   const a = agent(it.owner), zh = UI.lang !== "en";
   const img = cardImg(it);
@@ -32,7 +34,7 @@ function reviewCard(it, fresh) {
   const media = img ? `<div class="rv-media"><img src="/api/thumb?p=${encodeURIComponent(img)}&w=780" alt="" loading="lazy" data-fb="${esc(u)}" onerror="imgFb(this,'rm')"><span class="rv-kind">${kind}</span></div>` : "";
   const ok = rvCanApprove(it);
   return `<div class="rv-card${img ? "" : " no-img"}" data-item="${esc(it.id)}">${media}<div class="rv-body">
-    <div class="rv-meta">${av(a, "sm", it.id)}<b>${esc(aname(a))}</b>${fresh ? `<i class="rv-dot"></i>` : ""}<span>· ${t(it.category)} · ${agoH(it.activity || it.updated)}</span>${waitTag(it)}${img ? "" : `<span class="rv-kind sm">${kind}</span>`}</div>
+    <div class="rv-meta">${av(a, "sm", it.id)}<b>${esc(aname(a))}</b>${fresh ? `<i class="rv-dot"></i>` : ""}<span>· ${t(it.category)} · ${rvAgo(it.activity || it.updated)}</span>${waitTag(it)}${img ? "" : `<span class="rv-kind sm">${kind}</span>`}</div>
     <h3>${nrDot(it.id)}${window.Onboard ? Onboard.exT(it) : esc(it.title)}</h3>${it.summary ? `<p>${esc(mailPv(it.summary))}</p>` : ""}${askRow(it)}
     <div class="rv-acts${ok ? "" : " one"}"><button class="rv-open" data-rv-open="${esc(it.id)}">${zh ? "看详情" : "Open"}</button>${ok ? `<button class="rv-ok${openAsks(it).length ? " has-ask" : ""}" data-rv-ok="${esc(it.id)}">${okBtnIn(it)}</button>` : ""}</div>
   </div></div>`;
@@ -116,7 +118,52 @@ function arBar(html, undoAttr) {
   if (!b) { b = document.createElement("div"); b.id = "ar-undo"; b.setAttribute("role", "status"); b.hidden = true; document.body.appendChild(b); }
   const zh = UI.lang !== "en";
   b.innerHTML = `<span class="rv-u-tx"><b>${html}</b>${zh ? "4.5 秒后发出" : "sending in 4.5 s"}</span><button type="button" ${undoAttr}>${zh ? "撤销" : "Undo"}</button><i class="rv-u-bar" style="--hold:${RV_HOLD}ms"></i>`;
-  clearTimeout(b._h); b.hidden = false; void b.offsetWidth; b.classList.add("on");
+  clearTimeout(b._h); b.hidden = false; arFloatPlace(b); void b.offsetWidth; b.classList.add("on");
+  clearTimeout(b._p); b._p = setTimeout(() => { if (!b.hidden) arFloatPlace(b); }, 340);   // again once the dock bar has finished folding away (.dup)
+}
+/* t-undo-toast-pos C (for the floating bar only): with a card open, centre it over the detail column right above its dock, so it covers
+   neither the chat column nor the chips; elsewhere (review list groups) the stylesheet place stays */
+function arFloatPlace(b) {
+  const vis = el => { const q = el && el.getBoundingClientRect(); return q && q.width && q.height ? q : null; };   /* .dw-dock is display:contents: anchor on its visible top part */
+  const r = UI.item ? vis(document.querySelector("#drawer .dw-askbar:not([hidden]):not(.dup)")) || vis(document.querySelector("#drawer .composer")) : null;
+  if (!r) { b.style.cssText = ""; return; }
+  const w = Math.min(420, r.width - 16);
+  b.style.cssText = `left:${Math.round(r.left + (r.width - w) / 2)}px;right:auto;width:${Math.round(w)}px;bottom:${Math.round(innerHeight - r.top + 10)}px;top:auto`;
+}
+/* t-undo-toast-pos B: a tapped option's undo row grows in place, right under the chip row that was tapped (detail dock, list card, home
+   row): the eye stays where the finger was and nothing floats over chat. Poll re-renders replace that chip row, so while the pick is held a
+   MutationObserver puts the row back under the new one; the countdown line keeps its phase through a negative animation-delay. */
+const ARI = { el: null, host: null, at: 0, tap: null, mo: null, raf: 0 };
+function arInHost() {
+  const P = AR.pending, t = ARI.tap; if (!P || !t) return null;
+  if (ARI.host && ARI.host.isConnected && ARI.host.getClientRects().length) return ARI.host;
+  const sel = `[data-ask-item="${CSS.escape(P.id)}"][data-ask="${CSS.escape(t.ask)}"][data-ask-opt]`;
+  const all = [...document.querySelectorAll(sel)].map(b => b.closest(".ask-opts")).filter(h => h && h.getClientRects().length);
+  return all.find(h => arZone(h) === t.zone) || all[0] || null;
+}
+const arZone = el => el.closest(".dw-askbar") ? "bar" : el.closest("#drawer") ? "detail" : "page";   // the detail has two chip rows per question (list + dock bar)
+function arPlace() {
+  ARI.raf = 0;
+  const row = ARI.el; if (!row || !AR.pending) return;
+  const h = arInHost(); if (!h) { row.remove(); return; }
+  if (h !== ARI.host) { if (ARI.host) ARI.host.classList.remove("aru-host"); ARI.host = h; }
+  h.classList.add("aru-host");
+  let at = h; while (at.nextElementSibling && at.nextElementSibling.classList.contains("ri14-more")) at = at.nextElementSibling;
+  if (at.nextElementSibling !== row) { const re = row._was; row.classList.toggle("re", !!re); row._was = true;   // re: back after a re-render, no entrance again
+    row.querySelector(".rv-u-bar").style.animationDelay = `-${Date.now() - ARI.at}ms`; at.after(row); }
+}
+function arInShow(html) {
+  const zh = UI.lang !== "en";
+  if (!ARI.el) { ARI.el = document.createElement("div"); ARI.el.id = "ar-in"; ARI.el.className = "aru-in"; ARI.el.setAttribute("role", "status"); }
+  ARI.at = Date.now();
+  ARI.el.innerHTML = `<span class="rv-u-tx"><b>${html}</b>${zh ? "4.5 秒后发出" : "sending in 4.5 s"}</span><button type="button" data-ar-undo>${zh ? "撤销" : "Undo"}</button><i class="rv-u-bar" style="--hold:${RV_HOLD}ms"></i>`;
+  ARI.el.remove(); ARI.el._was = false; arPlace();
+  if (!ARI.mo) { ARI.mo = new MutationObserver(() => { if (!ARI.raf && AR.pending && (!ARI.el.isConnected || !ARI.host || !ARI.host.isConnected)) ARI.raf = requestAnimationFrame(arPlace); });
+    ARI.mo.observe(document.body, { childList: true, subtree: true }); }
+}
+function arInHide() {
+  if (ARI.mo) { ARI.mo.disconnect(); ARI.mo = null; } cancelAnimationFrame(ARI.raf); ARI.raf = 0;
+  if (ARI.el) ARI.el.remove(); if (ARI.host) ARI.host.classList.remove("aru-host"); ARI.host = null; ARI.tap = null;
 }
 /* every chip of this card on screen (list card, home row, detail) shows the held pick, else the stored answer; no page rebuild needed */
 function pickPaint(id) {
@@ -131,7 +178,7 @@ function pickPaint(id) {
    全按推荐: the card stays where it is with the option lit, #ar-undo counts 4.5 s, then the ordinary answer action goes out. Another option on
    the same card replaces that question's pick and restarts the hold; picking the stored answer again drops the pick; a tap on another card
    sends the held one first. The approve / done guard sheet (askGuard) still answers at once. */
-function pickStart(id, askId, opt) {
+function pickStart(id, askId, opt, el) {
   const it = ST.items.find(i => i.id === id), a = it && (it.asks || []).find(q => q.id === askId); if (!a) return;
   if (GRP.pending) grpCommit();
   if (AR.pending && AR.pending.id !== id) arCommit();
@@ -142,10 +189,13 @@ function pickStart(id, askId, opt) {
   if (!P.picks.length) return arUndo();
   pickPaint(id);
   const zh = UI.lang !== "en", one = P.picks.length === 1 ? P.picks[0].opt : null;
-  arBar(one != null ? (zh ? `已选「${esc(one)}」` : `Picked “${esc(one)}”`) : (zh ? `已选 ${P.picks.length} 题` : `${P.picks.length} picked`), "data-ar-undo");
+  arFloatHide();   // t-undo-toast-pos B: a hand pick (also one joining a 全按推荐 hold) shows its undo in place, not floating
+  ARI.tap = { ask: askId, zone: el ? arZone(el) : "page" }; ARI.host = el && el.closest(".ask-opts") || null;
+  arInShow(one != null ? (zh ? `已选「${esc(one)}」` : `Picked “${esc(one)}”`) : (zh ? `已选 ${P.picks.length} 题` : `${P.picks.length} picked`));
   clearTimeout(AR.timer); AR.timer = setTimeout(() => arCommit(), RV_HOLD);
 }
-function arHide() { const b = document.getElementById("ar-undo"); if (b && !b.hidden) { b.classList.remove("on"); clearTimeout(b._h); b._h = setTimeout(() => { b.hidden = true; }, 260); } }
+function arFloatHide() { const b = document.getElementById("ar-undo"); if (b && !b.hidden) { b.classList.remove("on"); clearTimeout(b._h); b._h = setTimeout(() => { b.hidden = true; }, 260); } }
+function arHide() { arFloatHide(); arInHide(); }
 function arStart(id) {
   const it = ST.items.find(i => i.id === id); if (!it) return;
   if (AR.pending) arCommit(); if (GRP.pending) grpCommit();   /* t-ri1113-a P3: one hold at a time (they share #ar-undo) */
@@ -236,12 +286,15 @@ function askRow(it, dock, tail) {   /* tail (t-web-quest-cards-p2, desk lane car
   const oa = openAsks(it); if (!oa.length) return "";
   const zh = UI.lang !== "en", a = oa[0], n = oa.length - 1;
   /* t-ri1114-a P4: list cards clamp the question to 2 lines (ri14-clamp) and 「+N」 is a button that opens the card at 「要你拿主意」 */
-  const more = !n ? "" : dock ? `<span class="ask-more">+${n}</span>` : `<button type="button" class="ri14-more" data-askjump="${esc(it.id)}">${zh ? `还有 ${n} 题` : `${n} more`}<span aria-hidden="true">›</span></button>`;
-  return `<div class="ask-row${dock ? "" : " ri14-clamp"}"><div class="ask-rt"><i></i><b>${zh ? `${oa.length} 个问题要你选` : `${oa.length} question${oa.length > 1 ? "s" : ""} for you`}</b><span><span class="ask-sep"> · </span>${esc(a.q)}</span></div>${tail ? askChips(it, a, " sm", more) : askChips(it, a, " sm") + more}</div>`;
+  /* r-improve-1129 P1: in the dock the rest used to be an inert 「+N」; now a 「还有 N 题 ›」 button in the title line that scrolls up to 「要你拿主意」 */
+  const more = !n || dock ? "" : `<button type="button" class="ri14-more" data-askjump="${esc(it.id)}">${zh ? `还有 ${n} 题` : `${n} more`}<span aria-hidden="true">›</span></button>`;
+  const dmore = n && dock ? `<button type="button" class="ri14-more ask-dmore" data-askjump="${esc(it.id)}">${zh ? `还有 ${n} 题 ›` : `${n} more ›`}</button>` : "";
+  return `<div class="ask-row${dock ? "" : " ri14-clamp"}"><div class="ask-rt"><i></i><b>${zh ? `${oa.length} 个问题要你选` : `${oa.length} question${oa.length > 1 ? "s" : ""} for you`}</b>${dmore}<span><span class="ask-sep"> · </span>${esc(a.q)}</span></div>${tail ? askChips(it, a, " sm", more) : askChips(it, a, " sm") + more}</div>`;
 }
 /* t-ri1114-a P4: 「还有 N 题 ›」 on a list card opens the card scrolled to 「要你拿主意」 (same placing as seekItem) */
 function askJump(id) {
-  openItem(id); let tries = 0, set = -1;
+  if (UI.item !== id) openItem(id);   /* r-improve-1129 P1: from the open card's own dock, don't reopen it (that rebuilt the bar and folded it) */
+  let tries = 0, set = -1;
   const place = () => {
     const sc = $("#drawer .dw-scroll"), h = sc && UI.item === id ? $(".ask-h", sc) : null; if (!h) return false;
     DW.pin = false; DW.jumpT = 0;
@@ -264,7 +317,8 @@ function askFold(ab, it) {
   if (rt) { rt.setAttribute("role", "button"); rt.tabIndex = 0; rt.setAttribute("aria-expanded", String(open)); rt.insertAdjacentHTML("beforeend", ASK_CV); }
 }
 function askFoldWire(ab) {
-  const tg = e => { const rt = e.target.closest(".ask-rt"); if (!rt || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
+  const tg = e => { const rt = e.target.closest(".ask-rt"); if (e.target.closest("[data-askjump]")) return;   /* r-improve-1129 P1: the 「还有 N 题」 button jumps, it doesn't fold */
+    if (!rt || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault(); ab._open = ab.classList.contains("fold"); ab.classList.toggle("fold", !ab._open); rt.setAttribute("aria-expanded", String(ab._open)); };
   ab.addEventListener("click", tg); ab.addEventListener("keydown", tg);
 }
@@ -410,6 +464,8 @@ function wireReview() {
     const id = op.dataset.ri13Open; GRP.open.has(id) ? GRP.open.delete(id) : GRP.open.add(id); renderPage();
   }, true);
   document.addEventListener("click", e => {   // capture: a chip inside a card must not also open the card
+    const ui = e.target.closest("#ar-in");   // t-undo-toast-pos: the in-place undo row lives inside cards; never let it open the card
+    if (ui) { e.stopPropagation(); e.preventDefault(); if (e.target.closest("[data-ar-undo]")) arUndo(); return; }
     const o = e.target.closest("[data-ask-opt]"), x = !o && e.target.closest("[data-ask-other]");
     if (!o && !x) return;
     e.stopPropagation(); e.preventDefault();
@@ -418,7 +474,7 @@ function wireReview() {
     const zh = UI.lang !== "en";
     if (o) {
       if (o.disabled) return;
-      if (!o.closest("#modal .ask-guard")) { const p = arPick(id, a.id); if (p === o.dataset.askOpt || (p === undefined && a.answer && a.answer.opt === o.dataset.askOpt)) return; return pickStart(id, a.id, o.dataset.askOpt); }   // r-improve-1125 P1 (a hand pick during 全按推荐 joins that hold and wins over the recommendation)
+      if (!o.closest("#modal .ask-guard")) { const p = arPick(id, a.id); if (p === o.dataset.askOpt || (p === undefined && a.answer && a.answer.opt === o.dataset.askOpt)) return; return pickStart(id, a.id, o.dataset.askOpt, o); }   // r-improve-1125 P1 (a hand pick during 全按推荐 joins that hold and wins over the recommendation)
       if (a.answer && a.answer.opt === o.dataset.askOpt) return;
       o.parentElement.querySelectorAll(".ask-o.on").forEach(b => b.classList.remove("on")); o.classList.add("on");   // instant; the poll then redraws from the stored answer
       api("answer", { item: id, ask: a.id, opt: o.dataset.askOpt })

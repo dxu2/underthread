@@ -42,3 +42,4 @@ Copy `journeys/card.js`. The context `c` has `tap(sel)` (tap on phone, click on 
 - Pages rebuild on every poll (~2.5 s): assert again after two polls when a check could be undone by a re-render.
 - Use stable selectors (`data-*`, roles), not coordinates. Phone pages ignore `#page=`; use `c.go(page)` or the tab bar.
 - A journey that needs your own data, a private role or one card's history belongs in `local/tests/journeys/` (your layer, never shipped).
+- After editing a table on the docs page, run the `pdocs` journey: a long table row widens the desk docs page past the viewport.

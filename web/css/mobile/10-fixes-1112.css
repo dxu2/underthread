@@ -71,3 +71,5 @@ html[data-skin="ink"]:not([data-ut]):is([data-texture^="knit"], [data-texture^="
 #pagebody > .m-subh .m-subh-b svg { width: 11px; height: 18px; }
 #pagebody > .m-subh h2 { margin: 0; min-width: 0; font: 600 var(--fs-20, 20px)/1.2 var(--f-sys); letter-spacing: .04em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { #pagebody > .m-subh .m-subh-b { transition: none; } }
+/* r-improve-1128 P4: 更多 → 团队 says 「N 在忙」 in light small text (it read as a bare count before); left.js leaves it empty at 0 */
+html[data-theme] #nav .nav-i[data-go="crew"] .n.nc:not(.z) { font-size: var(--fs-12, 12px); font-weight: 400; color: var(--dim); letter-spacing: .02em; }

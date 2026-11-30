@@ -61,7 +61,7 @@
 .ask-recnote { margin: -2px 0 10px; font-size: var(--fs-12); line-height: 1.5; color: var(--dim); }
 #ar-undo { position: fixed; right: 28px; bottom: 120px; z-index: 81; display: flex; align-items: center; gap: 12px; width: min(420px, calc(100vw - 32px)); min-height: 50px; padding: 0 6px 0 18px;
   border-radius: 25px; background: var(--solid, var(--bg)); border: 1px solid var(--line2); box-shadow: 0 12px 32px -12px rgba(0,0,0,.45); overflow: hidden;
-  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .16s ease-out, transform .2s ease-out; }
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .16s ease-out, transform .2s ease-out, bottom .2s ease-out; }
 #ar-undo.on { opacity: 1; transform: none; pointer-events: auto; }
 #ar-undo[hidden] { display: none; }
 #ar-undo .rv-u-tx { flex: 1; min-width: 0; font-size: var(--fs-14); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -71,6 +71,20 @@
 #ar-undo.on .rv-u-bar { animation: ar-hold var(--hold, 4500ms) linear forwards; }
 @keyframes ar-hold { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { #ar-undo { transition: none; } #ar-undo.on .rv-u-bar { animation: none; } }
+/* t-undo-toast-pos B: a tapped option's undo row grows in place under the chips that were tapped (review.js arInShow); the other chips fade */
+.aru-host .ask-o:not(.on) { opacity: .45; transition: opacity .16s ease-out; }
+.aru-in { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; padding: 3px 4px 5px 14px; border: 1px solid var(--line2); border-radius: 22px;
+  background: var(--solid, var(--bg)); overflow: hidden; cursor: default; animation: aru-in .2s ease-out both; }
+.aru-in.re { animation: none; }
+.aru-in .rv-u-tx { flex: 1; min-width: 0; font-size: var(--fs-13); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aru-in .rv-u-tx b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+.aru-in button { flex: none; height: 34px; padding: 0 16px; border: 0; border-radius: 17px; background: var(--accent); color: var(--accent-ink); font-size: var(--fs-14); font-weight: 600; cursor: pointer; }
+.aru-in .rv-u-bar { position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 1px; background: var(--ink); opacity: .35; transform-origin: left;
+  animation: ar-hold var(--hold, 4500ms) linear forwards; }
+@keyframes aru-in { from { opacity: 0; transform: translateY(-4px); } }
+.ri14-clamp .aru-in .rv-u-tx { white-space: normal; line-height: 1.35; }   /* list cards are narrow: the pick on its own line, the countdown under it */
+.ri14-clamp .aru-in .rv-u-tx b { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .aru-in, .aru-in .rv-u-bar, .aru-host .ask-o { animation: none; transition: none; } }
 
 /* ===== t-draft-keep: "草稿 · 上次没发出 · 清空" above a restored card reply box ===== */
 .dr-tag { display: flex; align-items: center; gap: 8px; padding: 10px 30px 0; font-size: var(--fs-12); color: var(--dim); }

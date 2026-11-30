@@ -15,11 +15,12 @@ const DEAF_HELP = "https://github.com/dxu2/underthread/blob/main/docs/troublesho
    Counts, red dots, urgent cards and manager-offline lines are unchanged; push has its own quiet hours. */
 const QUIET = { from: 22 * 60 + 30, to: 8 * 60 };
 function quietNight(d = new Date()) { const m = d.getHours() * 60 + d.getMinutes(); return m >= QUIET.from || m < QUIET.to; }
+const TICK_MAX = 5;
 function tickerItems() {
   const out = [];
   const now = Date.now(), quiet = quietNight();
   let held = 0;
-  for (const n of ST.notices || []) if (!n.until || new Date(n.until) > now) out.push({ text: UI.lang === "en" && n.text_en || n.text, level: n.level, id: n.id });   /* t-i18n-c: text_en */
+  for (const n of ST.notices || []) if (!n.until || new Date(n.until) > now) out.push({ text: UI.lang === "en" && n.text_en || n.text, level: n.level, id: n.id, at: Date.parse(n.t) || 0 });   /* t-i18n-c: text_en */
   const m = mgrState();
   if (m.sleep) out.unshift({ text: m.back ? t("mgr_sleep", { t: m.back, n: ST.meta.inbox_unacked || 0 }) : t("mgr_waking"), level: "info" });
   else if (m.deaf) out.unshift({ text: t("mgr_deaf", { m: deafMin(), n: ST.meta.inbox_unacked }), level: "urgent", href: DEAF_HELP });   /* t-oss-monitor-check */
@@ -29,11 +30,17 @@ function tickerItems() {
     if (it.stage === "review" && waitMs(it) > 864e5) {   /* r-improve-1119 P1: same clock as the card tag */
       if (quiet) { held++; continue; }
       /* r-improve-1118 P4: lead with how long it has waited (real days), then the title: a phone cuts the end of the line, not the point */
-      out.push({ text: t("waiting_long", { t: it.title, d: Math.floor(waitMs(it) / 864e5) }), item: it.id });
+      out.push({ text: t("waiting_long", { t: it.title, d: Math.floor(waitMs(it) / 864e5) }), item: it.id, at: now - waitMs(it) });
     }
   }
   if (held) out.push({ text: t("night_hold"), level: "calm" });
-  return out;
+  /* t-notice-cap5 (user 11-29): at most TICK_MAX lines (and pager dots). Lines without a time (manager offline / asleep, urgent cards,
+     the night hold) always stay; the rest keep the most recent ones (a notice by when it was posted, a waiting card by when it started
+     waiting). The kept lines keep their order. */
+  if (out.length <= TICK_MAX) return out;
+  const fixed = out.filter(x => x.at == null), room = Math.max(0, TICK_MAX - fixed.length);
+  const keep = new Set(fixed.slice(0, TICK_MAX).concat(out.filter(x => x.at != null).sort((a, b) => b.at - a.at).slice(0, room)));
+  return out.filter(x => keep.has(x));
 }
 let tickIdx = 0;
 const NTY_BALL = '<svg class="nty-ball" viewBox="0 0 20 20" aria-hidden="true"><circle class="b0" cx="10" cy="10" r="9"/><path class="bw" d="M2 7.4Q10 3 18.2 8.2M1.8 12.6Q10 8.6 18.2 13.4M6.6 1.8Q2.2 9.8 7 18.2M13.2 1.8Q18 9.8 13 18.2"/></svg>';
