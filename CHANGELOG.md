@@ -33,11 +33,12 @@ Work in progress goes under `## Unreleased`; the release renames it to `## [X.Y.
 - The README said ComfyUI support was removed "in this version"; it now says 0.2.0.
 - After an update that changed `manager.md` or `roles/`, a running steward kept the old rules until someone restarted it: the `update_done` entry asked for a restart, but `manager.md` never said what to do with it. The entry now also lists `rules_changed`, and the steward re-reads them.
 - **Usage widget avatar rings are whole again (t-usage-avatar-clip)**: the list's `overflow: hidden` cut the 2 px ring on the left of each role avatar; the rows stay where they were.
+- **Images inside an HTML page open in the board's image viewer (t-kaitu-img-viewer)**: in an `.html` attachment shown in the viewer, and in extension frames that opt in, clicking an image (a link to an image, or a bare image at least 80 px wide) opens the board's own viewer with ← / → across that page's images instead of a new browser tab. Closing it (✕, Esc, back gesture) returns to the same page at the same scroll position. Other links still open a new tab. The page file is not changed: the viewer asks for it with `?lb=1` and the server adds a small click script; the board only accepts same-origin images under /work/ or /uploads/ from its own frames.
 
 ### Upgrade notes
 - Migrations: none
 - New config keys: none
-- Extension API: unchanged
+- Extension API: an extension iframe that shows a /work/ or /uploads/ HTML page can opt in to image clicks opening the board's viewer with `data-lb-frame` on the iframe and `lb=1` in its src query (t-kaitu-img-viewer)
 - Manual steps: none
 
 ## [0.3.1] - 2026-11-27
