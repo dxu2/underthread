@@ -104,6 +104,12 @@
   }
   function stopVideo() { const v = root && $("video", root); if (v) { try { v.pause(); } catch (_) { } v.removeAttribute("src"); v.load(); } }
   function pct() { const p = $(".lb-pct", root); if (p) p.textContent = Math.round(zoom.s * 100) + "%"; }
+  /* the stage's content, except a parked HTML page (t-kaitu-img-viewer), which must stay in the DOM or it reloads */
+  function put(st, html) {
+    [...st.children].forEach(c => { if (!c.classList.contains("lb-parked")) c.remove(); });
+    if (html) st.insertAdjacentHTML("beforeend", html);
+  }
+  const lbUrl = u => { const k = u.indexOf("#"), b = k < 0 ? u : u.slice(0, k); return b + (b.includes("?") ? "&" : "?") + "lb=1" + (k < 0 ? "" : u.slice(k)); };
   function show() {
     const it = items[idx], st = $(".lb-stage", root), phone = phoneQ.matches;
     stopVideo(); zoom = { s: 1, x: 0, y: 0 }; pct();
@@ -121,23 +127,27 @@
     $(".lb-prev", root).hidden = idx <= 0; $(".lb-next", root).hidden = idx >= items.length - 1;
     $(".lb-dots", root).innerHTML = items.length > 1 && items.length <= 12 ? items.map((_, k) => `<i class="${k === idx ? "on" : ""}"></i>`).join("") : "";
     if (it.kind === "video") {
-      st.innerHTML = `<video class="lb-media" src="${esc(it.url)}" controls playsinline preload="metadata" poster="${thumbOf(it.url, 720)}"></video>
-        <div class="lb-err" hidden>${L("这个格式在手机上播不了", "This format won't play on a phone")} · <a href="${esc(it.url)}" download>${L("下载原文件", "Download the original")}</a></div>`;
+      put(st, `<video class="lb-media" src="${esc(it.url)}" controls playsinline preload="metadata" poster="${thumbOf(it.url, 720)}"></video>
+        <div class="lb-err" hidden>${L("这个格式在手机上播不了", "This format won't play on a phone")} · <a href="${esc(it.url)}" download>${L("下载原文件", "Download the original")}</a></div>`);
       const v = $("video", st);
       v.addEventListener("error", () => { if (!v.isConnected || !v.getAttribute("src")) return; v.hidden = true; $(".lb-err", st).hidden = false; });
     } else if (it.kind === "pdf") {
       if (phone) {   // iOS renders only page 1 of a PDF inside an iframe: show the cover and send the whole file to a new tab
-        st.innerHTML = `<div class="lb-pdfc"><img class="lb-cover" src="${thumbOf(it.url, 900)}" alt="${esc(it.name)}" draggable="false" onerror="this.remove()">
-          <a class="lb-pdfgo" href="${esc(it.url)}" target="_blank" rel="noopener">${L("新标签打开 PDF", "Open PDF in new tab")}</a></div>`;
-      } else st.innerHTML = `<iframe class="lb-media lb-pdf" src="${esc(it.url)}#view=FitH" title="${esc(it.name)}"></iframe>`;
+        put(st, `<div class="lb-pdfc"><img class="lb-cover" src="${thumbOf(it.url, 900)}" alt="${esc(it.name)}" draggable="false" onerror="this.remove()">
+          <a class="lb-pdfgo" href="${esc(it.url)}" target="_blank" rel="noopener">${L("新标签打开 PDF", "Open PDF in new tab")}</a></div>`);
+      } else put(st, `<iframe class="lb-media lb-pdf" src="${esc(it.url)}#view=FitH" title="${esc(it.name)}"></iframe>`);
     } else if (it.kind === "html") {
       /* t-inapp-html: sandbox WITHOUT allow-same-origin, so the page stays opaque (no cookies, its POSTs carry Origin: null and the guard refuses
          them). The server also sends its own CSP sandbox for work/ and uploads/ html (t-oss-secreview P1-1) and the browser applies the
          intersection, so the popup flags must be here too or target="_blank" links do nothing. Report authors: give every outside link
          target="_blank"; a plain link would load inside this frame (many sites refuse to be framed). No top navigation: it would replace the board. */
-      st.innerHTML = `<iframe class="lb-media lb-html" src="${esc(it.url)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="${esc(it.name)}"></iframe>`;
+      /* t-kaitu-img-viewer: ?lb=1 asks the server to add its image-click script (api/routes/web.py LB_FRAME_JS); an image set opened from
+         this page parks the frame (kept loaded, so its scroll position survives) and closing that set brings it back */
+      const pk = $("iframe.lb-parked", st);
+      if (pk) { put(st, ""); pk.classList.replace("lb-parked", "lb-media"); pk.removeAttribute("style"); pk.removeAttribute("aria-hidden"); }
+      else put(st, `<iframe class="lb-media lb-html" src="${esc(lbUrl(it.url))}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="${esc(it.name)}"></iframe>`);
     } else if (it.kind === "doc") {
-      st.innerHTML = `<div class="lb-doc" tabindex="0"><div class="lb-docin md"><p class="lb-wait">${L("载入中…", "Loading…")}</p></div></div>`;
+      put(st, `<div class="lb-doc" tabindex="0"><div class="lb-docin md"><p class="lb-wait">${L("载入中…", "Loading…")}</p></div></div>`);
       const box = $(".lb-docin", st), raw = `<a href="${esc(it.url)}" target="_blank" rel="noopener">${L("打开原文", "Open the raw file")}</a>`;
       fetch(it.url, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(t => {
         if (items[idx] !== it || !box.isConnected) return;
@@ -150,7 +160,7 @@
       }).catch(() => { if (items[idx] === it && box.isConnected) box.innerHTML = `<p class="lb-cut">${L("读不到这个文件。", "Couldn't read this file.")} ${raw}</p>`; });
     } else {
       const alpha = /\.(png|webp|gif|avif|svg)(\?|$)/i.test(it.url) ? " lb-alpha" : "";   // transparent images sit on a light checkerboard
-      st.innerHTML = `<img class="lb-media${alpha}" src="${esc(it.url)}" alt="${esc(it.name)}" draggable="false">`;
+      put(st, `<img class="lb-media${alpha}" src="${esc(it.url)}" alt="${esc(it.name)}" draggable="false">`);
       const im0 = $("img", st); im0.addEventListener("load", () => { if (items[idx] === it) { it.wh = im0.naturalWidth + "×" + im0.naturalHeight; cnt(); } });
       if (!reduce) { const im = $("img", st); im.style.opacity = 0; im.style.transform = "scale(.96)"; requestAnimationFrame(() => { im.style.transition = "opacity .24s var(--ease), transform .24s var(--ease)"; im.style.opacity = 1; im.style.transform = ""; }); }
     }
@@ -221,14 +231,20 @@
   function go(n) { if (n < 0 || n >= items.length || n === idx) return; idx = n; show(); }
   function close(fromPop) {
     if (!root || !root.classList.contains("on")) return;
+    if (back) {   // t-kaitu-img-viewer: an image set opened from an HTML page: closing it returns to that page
+      const b = back; back = null; items = b.items; idx = b.idx;
+      if (b.pushed && !fromPop) { ignorePop = true; history.back(); }
+      show(); try { $(".lb-x", root).focus({ preventScroll: true }); } catch (_) { }
+      return;
+    }
     stopVideo(); dropPre();
-    const fin = () => { root.classList.remove("on", "out"); $(".lb-stage", root).innerHTML = ""; $(".lb-frame", root).style.transform = ""; $(".lb-bg", root).style.opacity = ""; document.body.classList.remove("lb-open"); window.scrollTo(0, scrollY0);
+    const fin = () => { root.classList.remove("on", "out"); $(".lb-stage", root).innerHTML = ""; back = null; $(".lb-frame", root).style.transform = ""; $(".lb-bg", root).style.opacity = ""; document.body.classList.remove("lb-open"); window.scrollTo(0, scrollY0);
       const f = from; from = null; if (f && f.isConnected && !root.classList.contains("on")) try { f.focus({ preventScroll: true }); } catch (_) { } };
     if (reduce) fin(); else { root.classList.add("out"); setTimeout(fin, 180); }
     if (pushed && !fromPop) { pushed = false; ignorePop = true; history.back(); }
     pushed = false;
   }
-  let ignorePop = false;
+  let ignorePop = false, back = null;   /* back = { items, idx, pushed }: the HTML page under an image set it opened */
   // back gesture / browser back closes the viewer only. Registered before mobile.js, so we can keep it from also leaving the chat thread.
   addEventListener("popstate", e => {
     if (ignorePop) { ignorePop = false; e.stopImmediatePropagation(); return; }
@@ -365,6 +381,37 @@
     st.addEventListener("gesturechange", e => { if (!isImg() || P.size) return; e.preventDefault(); zoomAt(gs0 * e.scale, e.clientX, e.clientY); clamp(); apply(false); });
     st.addEventListener("gestureend", e => { if (!isImg()) return; e.preventDefault(); if (zoom.s < 1.02) { zoom = { s: 1, x: 0, y: 0 }; apply(true); } });
   }
+
+  // ---- entry: an image clicked inside an HTML page the board frames (t-kaitu-img-viewer) ----
+  /* Only frames the board made itself count: the viewer's own .lb-html and extension frames marked data-lb-frame (they load the page with
+     ?lb=1). The page is untrusted (opaque sandbox), so every URL is resolved against the frame's address and kept only if it is a
+     same-origin image under /work/ or /uploads/; anything else is dropped. */
+  const IMGX = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
+  addEventListener("message", e => {
+    const d = e.data; if (!d || d.ut_lb !== 1 || !Array.isArray(d.list) || !e.source) return;
+    const f = [...document.querySelectorAll("iframe.lb-html, iframe[data-lb-frame]")].find(x => x.contentWindow === e.source); if (!f) return;
+    let base; try { base = new URL(f.getAttribute("src"), location.href); } catch (_) { return; }
+    const want = Math.max(0, Math.min(d.list.length - 1, +d.i || 0)), list = []; let i = 0;
+    d.list.slice(0, 200).forEach((x, k) => {
+      let u; try { u = new URL(String(x && x.u || ""), base); } catch (_) { return; }
+      if (u.origin !== location.origin || !/^\/(work|uploads)\//.test(u.pathname) || !IMGX.test(u.pathname)) return;
+      if (k === want) i = list.length;
+      list.push({ url: u.pathname + u.search, kind: "img", name: String(x.n || "").slice(0, 120) || decodeURIComponent(u.pathname.split("/").pop()), item: "", title: "", path: "" });
+    });
+    if (!list.length) return;
+    if (f.classList.contains("lb-html") && root && root.classList.contains("on") && !back) {   // over the HTML page in the viewer
+      let pushed = false; try { history.pushState({ lb: 2 }, ""); pushed = true; } catch (_) { }
+      back = { items, idx, pushed };
+      const r = f.getBoundingClientRect();
+      f.classList.replace("lb-media", "lb-parked"); f.setAttribute("aria-hidden", "true");
+      f.style.cssText = `position:absolute;left:0;top:0;width:${r.width}px;height:${r.height}px;visibility:hidden;pointer-events:none`;
+      items = list; idx = i; show();
+      try { $(".lb-x", root).focus({ preventScroll: true }); } catch (_) { }   // keys (Esc, arrows) reach the viewer again, not the frame
+      return;
+    }
+    if (f.classList.contains("lb-html")) return;   /* a stale message from a page that is no longer shown */
+    open(list, i);
+  });
 
   // ---- entry: click on any [data-lb] thumbnail or PDF link ----
   document.addEventListener("click", e => {
