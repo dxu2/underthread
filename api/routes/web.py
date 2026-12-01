@@ -7,6 +7,7 @@ from urllib.parse import unquote
 
 from api.ctx import S, WEB, UPLOADS, AVATARS, ROOT
 from api.router import route, NEXT
+from api.http import SANDBOX
 from core import registry as REG
 
 
@@ -297,8 +298,55 @@ def _files(prefix, base):
             b = css_bundle(unquote(u.path[len(prefix):]))   # S11: the old name of a split sheet
             if b is not None:
                 return h._send(200, b, "text/css; charset=utf-8", {"Cache-Control": "no-cache"})
+        if prefix in ("/uploads/", "/work/") and q.get("lb") == ["1"] and re.search(r"\.html?$", p, re.I):
+            framed = _lb_framed(h, p)
+            if framed is not None:
+                return framed
         return h._file(p, media="static" if prefix == "/static/" else True)
     route("GET", prefix, prefix=True, late=True)(serve)
+
+
+# t-kaitu-img-viewer: an HTML page the board shows in its own sandboxed iframe (file viewer .lb-html, an extension frame marked
+# data-lb-frame) is asked for with ?lb=1. Then a small script goes in at the top of <head>: a click on an image (a link whose target
+# is an image, or a bare image at least 80 px wide) posts the page's image list to the board, which opens its own image viewer. Other
+# links keep their behaviour. The file itself is never changed; without ?lb=1 (a new tab, a download) it is served as saved.
+LB_FRAME_JS = r"""<script>/* t-kaitu-img-viewer: images open in the board's viewer */(function(){
+if(window.parent===window)return;
+var IMG=/\.(png|jpe?g|webp|gif|avif|svg)$/i;
+function isImgUrl(u){try{return IMG.test(new URL(u,location.href).pathname);}catch(_){return false;}}
+function hit(el){
+  var a=el.closest&&el.closest("a[href]");
+  if(a)return isImgUrl(a.getAttribute("href"))?{el:a,u:a.href,img:a.querySelector("img")}:null;
+  if(el.tagName==="IMG"&&!el.closest("button")&&el.getBoundingClientRect().width>=80&&(el.currentSrc||el.src))return{el:el,u:el.currentSrc||el.src,img:el};
+  return null;}
+function name(x){var im=x.img,t=im&&(im.getAttribute("alt")||im.getAttribute("title"));return t||decodeURIComponent(x.u.split("#")[0].split("?")[0].split("/").pop()||"");}
+document.addEventListener("click",function(e){
+  if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  var me=hit(e.target);if(!me)return;
+  var all=[],seen={},k=-1,els=document.querySelectorAll("a[href],img");
+  for(var j=0;j<els.length&&all.length<200;j++){var x=hit(els[j]);if(!x||x.el!==els[j])continue;
+    if(x.el===me.el)k=all.length;if(seen[x.u]&&x.el!==me.el)continue;seen[x.u]=1;all.push({u:x.u,n:name(x)});}
+  if(k<0){k=all.length;all.push({u:me.u,n:name(me)});}
+  e.preventDefault();
+  window.parent.postMessage({ut_lb:1,list:all,i:k},"*");
+},true);})();</script>"""
+_LB_MAX = 10 * 1024 * 1024
+
+
+def _lb_framed(h, p):
+    """The page with LB_FRAME_JS put in, or None (missing, too big: served as saved)."""
+    try:
+        if not os.path.isfile(p) or os.path.getsize(p) > _LB_MAX:
+            return None
+        with open(p, "rb") as f:
+            raw = f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    m = re.search(r"<head\b[^>]*>", raw, re.I) or re.search(r"<html\b[^>]*>", raw, re.I) or re.search(r"<!doctype[^>]*>", raw, re.I)
+    at = m.end() if m else 0   # never before the doctype (that would put the page in quirks mode)
+    body = (raw[:at] + LB_FRAME_JS + raw[at:]).encode("utf-8")
+    h._csp = SANDBOX   # same opaque-origin sandbox as the plain file (t-oss-secreview P1-1)
+    return h._send(200, body, "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
 
 
 for _p, _b in (("/static/", WEB), ("/uploads/", UPLOADS), ("/avatars/", AVATARS), ("/work/", os.path.join(ROOT, "work"))):
