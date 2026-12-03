@@ -386,7 +386,10 @@ function renderChat() {
   const real = chatList(UI.chat), pl = pendOf(UI.chat), list = pl.length ? real.concat(pl) : real;   // t-perf C: local bubbles ride at the end
   const obTop = UI.chat === "manager" && window.Onboard ? Onboard.chatTop() : "";   /* t-onboarding P0: steward offline / online card (onboard.js); part of sig so it follows the heartbeat */
   if (window.Onboard) Onboard.row(r);   /* t-onboarding P0 ①: quick-phrase chips above the field */
-  const sig = olderN(UI.chat) + "/" + list.length + (pl.length ? "|" + pl.map(p => p.pend + p.st).join(",") : "") + (obTop ? "|" + obTop : "");
+  /* t-dm-stale: the server keeps the newest 1500 steward messages (400 per DM), so once a thread is full a new message drops the oldest and the
+     length stays the same: the signature also carries the id (or time) of the last server message, else that message waited for a reload */
+  const lastR = real.length ? real[real.length - 1] : null;
+  const sig = olderN(UI.chat) + "/" + list.length + "/" + (lastR ? lastR.id || lastR.t : "") + (pl.length ? "|" + pl.map(p => p.pend + p.st).join(",") : "") + (obTop ? "|" + obTop : "");
   const box = $(".ch-msgs", r);
   if (chatRenderedFor === UI.chat && chatCount === sig) { decorateDesk(box, list); return; }
   if (chatRenderedFor !== UI.chat) chatHold = false;

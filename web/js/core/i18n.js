@@ -19,9 +19,9 @@ const T = {
     approve: "批准", reject: "驳回", complete: "完成", reopen: "重开", archive: "归档",
     owner: "负责", category: "分类", stage: "阶段", platforms: "平台", due: "截止",
     draft: "草稿", confidence: "把握度", evidence: "证据", links: "链接", attachments: "附件", thread: "动态", older: "较早版本",
-    copy: "复制", copied: "已复制", send_hint: "⌘/Ctrl+Enter 发送，Enter 换行",
+    copy: "复制", copied: "已复制", send_hint: "⌘/Ctrl ↵ 发送 · ↵ 换行",
     composer_ph: "回复，@ 指定谁，写驳回原因",   /* t-ri1111-a P2: one line (the long hint was cut in the 44px box); drop/paste lives in the attach button title */
-    chat_ph: "对{n}说……  ⌘/Ctrl+Enter 发送，Enter 换行",
+    chat_ph: "对{n}说……  ⌘/Ctrl ↵ 发送 · ↵ 换行",
     file: "文件", default_owner: "默认：负责人",
     send_to: "发给", jump_top: "顶部", jump_new: "最新", expand: "展开全文", collapse: "收起", owner_tag: "负责人",
     k_plan: "方案", k_deliverable: "交付", k_question: "提问", k_task: "草稿",
@@ -60,9 +60,9 @@ const T = {
     approve: "Approve", reject: "Reject", complete: "Done", reopen: "Reopen", archive: "Archive",
     owner: "Owner", category: "Category", stage: "Stage", platforms: "Platforms", due: "Due",
     draft: "Draft", confidence: "Confidence", evidence: "Evidence", links: "Links", attachments: "Files", thread: "Thread", older: "Older drafts",
-    copy: "Copy", copied: "Copied", send_hint: "⌘/Ctrl+Enter to send",
+    copy: "Copy", copied: "Copied", send_hint: "⌘/Ctrl ↵ send · ↵ new line",
     composer_ph: "Reply, @someone, or why not…",   /* t-ri1111-a P2 */
-    chat_ph: "Message {n}…  ⌘/Ctrl+Enter to send",
+    chat_ph: "Message {n}…  ⌘/Ctrl ↵ send · ↵ new line",
     file: "File", default_owner: "default: owner",
     send_to: "To", jump_top: "Top", jump_new: "Latest", expand: "Show all", collapse: "Collapse", owner_tag: "owner",
     k_plan: "Plan", k_deliverable: "Deliverable", k_question: "Question", k_task: "Draft",
