@@ -19,6 +19,7 @@ function wirePhMenu() {
       market: '<rect x="4" y="7" width="16" height="12.5" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/><path d="M4 12.5h16"/><path d="M11 12.5v1.6h2v-1.6"/>',   /* t-hm-build */
       studio: '<path d="M3.5 9.8A1.8 1.8 0 0 1 5.3 8h2.2l1.6-2.5h5.8L16.5 8h2.2a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H5.3a1.8 1.8 0 0 1-1.8-1.8z"/><circle cx="12" cy="13.6" r="3.3"/>',   /* t-nav-shoot: 制作 row */
       logs: '<path d="M6 4h12v13.5a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17.5V17h3V6.5A2.5 2.5 0 0 0 4.5 4"/><path d="M10 9h5M10 12.5h5"/>',
+      notes: '<rect x="5.5" y="3.5" width="13.5" height="17" rx="2.2"/><path d="M3.5 7.8h4M3.5 12h4M3.5 16.2h4"/><path d="M10.5 8.6h5.2M10.5 12.2h5.2M10.5 15.8h3.4"/>',   /* t-notes (same glyph as left.js NAV_IC.notes) */
       reports: '<path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4M8.5 12.5h7M8.5 15.5h5"/>',
       channels: '<path d="M9.5 4 8 20M16 4l-1.5 16M4.5 9h15.5M4 15h15.5"/>',
       docs: '<path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M5.5 4.5h13L20 8H4z"/><path d="M10 12.5h4"/>',

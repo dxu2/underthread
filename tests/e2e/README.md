@@ -36,7 +36,8 @@ Change the board in `fixtures/build.py`, run it, commit both files.
 
 Copy `journeys/card.js`. The context `c` has `tap(sel)` (tap on phone, click on desk), `go(page)`, `shot(name, sel?)`,
 `check(name, cond, detail?)`, `state()` (GET /api/state), `su(...args)` (stateutil in the scratch copy), `until(fn, ms)`,
-`sleep(ms)`, `p` (the Playwright page), `SCRATCH` (the copy's folder).
+`sleep(ms)`, `p` (the Playwright page), `SCRATCH` (the copy's folder), `dir` (this view's output folder,
+`<out>/<engine>-<view>`) and `out` (the run's `--out`). Write your own files under `c.dir`, never to a path you build by hand.
 
 - Make test data with `c.su(...)` or through the UI, with ids unique per run; never write state.json by hand.
 - Pages rebuild on every poll (~2.5 s): assert again after two polls when a check could be undone by a re-render.

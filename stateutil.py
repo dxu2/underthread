@@ -169,6 +169,23 @@ def cmd_set_agent(a):
         if a.activity:
             add_log(st, a.id, a.activity, a.item)
     print("ok")
+    if a.id == "manager":
+        _handoff_size_warn()
+
+
+HANDOFF_WARN_LINES = 60   # t-rules-rev4 (12-01 review §8b): the handoff is a ≤30-line snapshot; past 60 it has become a log again
+
+
+def _handoff_size_warn():
+    """One stderr line when manager-handoff.md has grown past HANDOFF_WARN_LINES. A reminder only: no state change, exit code unchanged."""
+    try:
+        with open(os.path.join(ROOT, "manager-handoff.md"), encoding="utf-8") as f:
+            n = sum(1 for _ in f)
+    except OSError:
+        return
+    if n > HANDOFF_WARN_LINES:
+        print(f"warning: manager-handoff.md has {n} lines (> {HANDOFF_WARN_LINES}); rewrite it as a short snapshot, move the log to logs/manager-<date>.log",
+              file=sys.stderr)
 
 
 def cmd_interview(a):
@@ -431,6 +448,8 @@ def main():
     s.set_defaults(fn=cmd_set_usage)
 
     _add_ask_parsers(sub)
+    _add_md_comment_parsers(sub)   # t-md-comment
+    _add_notes_parsers(sub)   # t-notes
     _add_schedule_parsers(sub)   # t-schedule-backend
     for fn in CLI_EXT:   # core / local split: extension subcommands (local/ext/<name>/stateutil_ext.py)
         fn(sub)
@@ -471,6 +490,97 @@ def _add_ask_parsers(sub):   # t-open-questions
     s = sub.add_parser("ask-close", help="withdraw a question that no longer applies")
     s.add_argument("item"); s.add_argument("ask_id"); s.add_argument("--who", default="manager")
     s.set_defaults(fn=cmd_ask_close)
+
+# ---------- t-md-comment: comments pinned to a passage of an .md attachment (core/mdcomments.py; the .md is never written) ----------
+def cmd_md_comments(a):
+    from core import mdcomments as MC
+    d = MC.load(a.path)
+    try:
+        with open(MC.abs_path(d["file"]), encoding="utf-8") as f:
+            src = f.read()
+    except OSError:
+        src = ""
+    rows = [c for c in d["comments"] if a.all or not c.get("resolved")]
+    for c in rows:
+        c["line"] = MC.locate(src, c.get("quote", ""))
+    if a.json:
+        print(json.dumps({"file": d["file"], "family": d["family"], "comments": rows}, ensure_ascii=False, indent=1))
+        return
+    if not rows:
+        print(f"no {'' if a.all else 'open '}comments on {d['file']}" + ("" if a.all else " (--all shows resolved ones)"))
+        return
+    for c in rows:
+        where = f"line {c['line']}" if c["line"] else "原文已改 (quote not found in this version)"
+        ver = "" if c.get("file") == d["file"] else f" · written on {os.path.basename(c.get('file', ''))}"
+        print(f"[{c['id']}] {'resolved' if c.get('resolved') else 'open'} · {where}{ver}")
+        print(f"  「{c.get('quote', '')[:200]}」")
+        print(f"  {c.get('who')} {c.get('t', '')[:16]}: {c.get('text', '')}")
+        for r in c.get("replies") or []:
+            print(f"    ↳ {r.get('who')} {r.get('t', '')[:16]}: {r.get('text', '')}")
+
+
+def cmd_md_comment_reply(a):
+    from core import mdcomments as MC
+    text = _text_arg(a.text)
+    c, r = MC.reply(a.path, a.cid, a.agent, text)
+    if a.resolve:
+        MC.resolve(a.path, a.cid, a.agent, True)
+    m = re.match(r"work/([^/]+)/", c["file"])
+    with mutate() as st:
+        it = find_item(st, m.group(1)) if m else None
+        if it:   # the user sees the answer on the card too (the viewer shows it under the passage)
+            q = re.sub(r"\s+", " ", c.get("quote", ""))[:60]
+            add_thread(it, a.agent, f"💬 回复 {os.path.basename(r['file'])} 上的评论「{q}」：\n\n{text}" + ("\n\n（已标为解决）" if a.resolve else ""),
+                       "msg", attachments=[r["file"]])
+            push_mail(st, "reply", text[:200], it["id"], a.agent)
+            add_log(st, a.agent, f"md comment reply on {it['id']}", it["id"])
+    print(r["id"])
+
+
+def _add_md_comment_parsers(sub):
+    s = sub.add_parser("md-comments", help="t-md-comment: list comments on an .md file (open ones; --all adds resolved)")
+    s.add_argument("path", help="e.g. work/<item>/script-v4.2.md"); s.add_argument("--all", action="store_true"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_md_comments)
+    s = sub.add_parser("md-comment-reply", help="t-md-comment: reply under a comment on an .md file (prints the reply id)")
+    s.add_argument("path"); s.add_argument("cid"); s.add_argument("agent"); s.add_argument("text", help="text, or - for stdin")
+    s.add_argument("--resolve", action="store_true", help="also mark the comment resolved")
+    s.set_defaults(fn=cmd_md_comment_reply)
+
+
+# ---------- t-notes: the user's 笔记 page (core/notes.py; files in local/notes/, read only for agents) ----------
+def cmd_notes(a):
+    from core import notes as N
+    rows = N.list_notes(a.search or "")
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        return
+    if not rows:
+        print("no notes" + (f" matching {a.search!r}" if a.search else ""))
+        return
+    for r in rows:
+        print(f"{r['id']:<24} {r['t'][:16].replace('T', ' ')}  {r['title'] or '(无标题)'}" + (f" · {r['first'][:60]}" if r["first"] else ""))
+
+
+def cmd_note(a):
+    from core import notes as N
+    try:
+        r = N.get(a.id)
+    except ValueError as e:
+        raise SystemExit(f"{e}: {a.id} (stateutil notes lists them)")
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=1))
+        return
+    print(r["text"], end="" if r["text"].endswith("\n") else "\n")
+
+
+def _add_notes_parsers(sub):
+    s = sub.add_parser("notes", help="t-notes: list the user's notes (local/notes/, newest first; read only)")
+    s.add_argument("--search", "-q", default="", help="only notes whose title or body has every word"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_notes)
+    s = sub.add_parser("note", help="t-notes: print one note (its markdown; read only)")
+    s.add_argument("id"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_note)
+
 
 # ---------- t-schedule-backend: the schedule commands (state side: core/schedule_store.py, rule maths: core/schedules.py) ----------
 def _sched_line(s):

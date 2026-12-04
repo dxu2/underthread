@@ -12,7 +12,7 @@ const T = {
   zh: { quests: "委托", all_quests: "全部", search_ph: "搜索条目和对话",
     review: "首页", main: "主线",   // t-nav-home: display name only (the page key stays "review")
     side: "支线", daily: "杂活", urgent: "紧急活动", ongoing: "定时",
-    pipe: "制作线", board: "委托板", logs: "日志", reports: "报告", channels: "频道", studio: "制作", market: "招聘市场", crew: "团队", docs: "文档", assets: "素材", roles: "角色", mail: "信箱",
+    pipe: "制作线", board: "委托板", logs: "日志", reports: "报告", channels: "频道", studio: "制作", notes: "笔记", market: "招聘市场", crew: "团队", docs: "文档", assets: "素材", roles: "角色", mail: "信箱",
     today: "今日日程", meetings: "个", team: "TEAM", stamina: "体力", updated: "更新于",
     todo: "待办", doing: "进行中", review_s: "待你审核", waiting: "等别人", done: "完成",
     plan: "待拍板", deliverable: "待验收", question: "待回答", task: "任务",
@@ -53,7 +53,7 @@ const T = {
   },
   en: { quests: "Quests", all_quests: "All", search_ph: "Search items and chats",
     review: "Home", main: "Main quest", side: "Side quest", daily: "Errands", urgent: "Urgent", ongoing: "Schedules",
-    pipe: "Pipeline", board: "Board", logs: "Log", reports: "Reports", channels: "Channels", studio: "Studio", market: "Hiring", crew: "Team", docs: "Docs", assets: "Assets", roles: "Roster", mail: "Mailbox",
+    pipe: "Pipeline", board: "Board", logs: "Log", reports: "Reports", channels: "Channels", studio: "Studio", notes: "Notes", market: "Hiring", crew: "Team", docs: "Docs", assets: "Assets", roles: "Roster", mail: "Mailbox",
     today: "Today", meetings: "", team: "TEAM", stamina: "Stamina", updated: "updated",
     todo: "To do", doing: "In progress", review_s: "Your review", waiting: "Waiting", done: "Done",
     plan: "Decide", deliverable: "To accept", question: "Answer", task: "Task",
@@ -95,7 +95,7 @@ const T = {
 };
 const t = (k, vars) => { let s = (T[UI.lang] && T[UI.lang][k]) ?? T.zh[k] ?? (window.UTExt && UTExt.label(k, UI.lang)) ?? k;   /* S8: a registered card kind (web/ext.js) */ for (const [a, b] of Object.entries(vars || {})) s = s.replace("{" + a + "}", b); return s; };
 const EN_SUB = { settings: "SETTINGS", review: "HOME", main: "MAIN QUEST", side: "SIDE QUEST", daily: "DAILY COMMISSIONS", urgent: "URGENT EVENTS",
-  ongoing: "SCHEDULES", studio: "STUDIO", market: "HIRING MARKET", crew: "TEAM", pipe: "PRODUCTION LINE", board: "COMMISSION BOARD", logs: "JOURNAL", reports: "REPORTS", channels: "CHANNELS", docs: "ARCHIVE", assets: "ASSET LIBRARY", roles: "ROSTER", mail: "MAILBOX" };
+  ongoing: "SCHEDULES", studio: "STUDIO", notes: "NOTES", market: "HIRING MARKET", crew: "TEAM", pipe: "PRODUCTION LINE", board: "COMMISSION BOARD", logs: "JOURNAL", reports: "REPORTS", channels: "CHANNELS", docs: "ARCHIVE", assets: "ASSET LIBRARY", roles: "ROSTER", mail: "MAILBOX" };
 const CATS = ["main", "side", "daily", "urgent", "ongoing"];
 const STAGES = ["todo", "doing", "review", "waiting", "done"];
 const PLAT_ZH = { bili: "B站", yt: "YouTube", xhs: "小红书" }, PLAT_EN = { bili: "Bilibili", yt: "YouTube", xhs: "RedNote" };

@@ -24,6 +24,7 @@ import "./js/pilldrop.js";   // t-pill-wellness: WebGL droplet morphs of the top
 import "./js/lookaway.js";   // t-lookaway-fx: full-screen ink arrival + top pill; takes over toast.js notices (no setting since t-drop-arrival-fx)
 import "./js/rolefiles.js";
 import "./js/viewer.js";
+import "./js/mdcomments.js";   // t-md-comment: comments pinned to a passage of an .md in the viewer (window.MDC)
 import "./js/glass.js";
 import "./js/mobile.js";
 import "./js/push.js";

@@ -74,6 +74,9 @@ function makeCtx(engine, view, dir, h, results, log) {
   const tag = `${engine}-${view}`;
   const c = {
     engine, view, p: h.p, BASE, SCRATCH, state, su, until, sleep,
+    /* t-rules-rev4: where a journey's own files go. c.dir = <out>/<engine>-<view>, c.out = the run's --out. Before these existed a
+       journey that wrote `c.out + "/x.png"` got the string "undefined/x.png" and dropped shots in an undefined/ folder at the repo root */
+    dir, out: path.dirname(dir),
     tap: async sel => { await h.p.locator(sel).first().waitFor({ state: "visible", timeout: 8000 }); return view === "phone" ? h.p.tap(sel) : h.p.click(sel); },
     shot: async (name, sel) => { await settle(h.p); const f = path.join(dir, String(++n).padStart(2, "0") + "-" + name + ".png"); if (sel) { await h.p.locator(sel).first().evaluate(e => e.scrollIntoView({ block: "center" })); await sleep(200); }   /* phone: the floating tab bar covers rows near the bottom edge */
       await (sel ? h.p.locator(sel).first().screenshot({ path: f }) : h.p.screenshot({ path: f })); log(`${tag} shot ${path.relative(process.cwd(), f)}`); return f; },

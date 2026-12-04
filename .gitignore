@@ -13,6 +13,7 @@ push_subs.json*
 /archive.json*
 /inbox.jsonl*
 /feeds.json*
+/md_comments/
 *.lock
 .*.lock
 manager-handoff.md
