@@ -1,0 +1,92 @@
+/* t-md-comment: comments on an .md file in the viewer (web/js/mdcomments.js). Every class is mdc-*; colours come from the viewer's own
+   --lb-* tokens (light / dark) and --accent, so it follows the theme; Leather / knit add their stitch at the end.
+   Wide box (>= 980 px): the text column keeps its 780 px measure and the cards sit in a 290 px margin on the right.
+   Narrow box (phone): the cards sit under their block.
+   t-notes: the same layer runs on a note's 看 view (.nt-doc on the 笔记 page, web/css/notes.css gives it the --lb-* tokens), hence :is(#lb, .nt-doc). */
+#lb .lb-docin.mdc, .nt-docin.mdc { position: relative; }
+#lb .lb-docin.mdc-wide { max-width: 1130px; padding-right: 350px; }
+:is(#lb, .nt-doc) .mdc-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 14px; padding: 8px 0 10px; border-bottom: 1px solid var(--lb-line);
+  font: var(--fs-13)/1.5 var(--f-sys); color: var(--lb-dim); }
+:is(#lb, .nt-doc) .mdc-sum { color: var(--lb-ink); font-weight: 600; }
+:is(#lb, .nt-doc) .mdc-hint { font-size: var(--fs-12); }
+:is(#lb, .nt-doc) .mdc-wide .mdc-bar { margin-right: -314px; }   /* the bar spans text + margin */
+:is(#lb, .nt-doc) .mdc-lost { flex-basis: 100%; margin-top: 8px; padding: 10px 12px 2px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--lb-chip));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
+:is(#lb, .nt-doc) .mdc-lh { font-weight: 600; color: var(--lb-ink); margin-bottom: 8px; }
+:is(#lb, .nt-doc) .mdc-lost .mdc-card { margin-bottom: 8px; }
+:is(#lb, .nt-doc) .mdc-wide .mdc-lost { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 10px; }
+:is(#lb, .nt-doc) .mdc-wide .mdc-lost .mdc-lh { grid-column: 1 / -1; }
+
+/* highlighted passage */
+:is(#lb, .nt-doc) mark.mdc-hl { color: inherit; background: color-mix(in srgb, var(--accent) 20%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--accent) 62%, transparent);
+  border-radius: 2px; cursor: pointer; transition: background-color .16s var(--ease); }
+:is(#lb, .nt-doc) mark.mdc-hl.mdc-on { background: color-mix(in srgb, var(--accent) 36%, transparent); }
+
+/* margin (wide) */
+:is(#lb, .nt-doc) .mdc-rail { position: absolute; top: 0; right: 30px; width: 290px; }
+:is(#lb, .nt-doc) .mdc-grp { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; gap: 8px; transition: top .2s var(--ease); }
+/* under the block (narrow) */
+:is(#lb, .nt-doc) .mdc-under { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px; }
+:is(#lb, .nt-doc) li > .mdc-under { margin: 6px 0 8px; }
+
+/* a comment */
+:is(#lb, .nt-doc) .mdc-card { position: relative; padding: 10px 12px; border-radius: 12px; background: var(--lb-chip); box-shadow: inset 0 0 0 1px var(--lb-line);
+  font: var(--fs-13)/1.55 var(--f-sys); color: var(--lb-ink); text-align: left; user-select: text; -webkit-user-select: text;
+  transition: box-shadow .16s var(--ease), background-color .16s var(--ease), transform .16s var(--ease); }
+:is(#lb, .nt-doc) .mdc-card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); opacity: .75; }
+:is(#lb, .nt-doc) .mdc-card.mdc-on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 6px 18px rgba(0,0,0,.10); }
+:is(#lb, .nt-doc) .mdc-card.is-res::before, :is(#lb, .nt-doc) .mdc-card.is-lost::before { background: var(--lb-dim); opacity: .5; }
+:is(#lb, .nt-doc) .mdc-card.is-fold { padding: 0; background: transparent; box-shadow: none; }
+:is(#lb, .nt-doc) .mdc-card.is-fold::before { display: none; }
+:is(#lb, .nt-doc) .mdc-new { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); animation: mdc-in .2s var(--ease) backwards; }
+@keyframes mdc-in { from { opacity: 0; transform: translateY(-4px); } }
+:is(#lb, .nt-doc) .mdc-q { margin: 0 0 6px; color: var(--lb-dim); font-size: var(--fs-12); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+:is(#lb, .nt-doc) .mdc-card.is-lost .mdc-q { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--lb-dim) 60%, transparent); }
+:is(#lb, .nt-doc) .mdc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+:is(#lb, .nt-doc) .mdc-tag { padding: 0 7px; border-radius: 8px; font-size: var(--fs-11, 11px); line-height: 18px; color: var(--lb-dim); background: var(--lb-chip-h); }
+:is(#lb, .nt-doc) .mdc-m + .mdc-m { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--lb-line); }
+:is(#lb, .nt-doc) .mdc-h { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; min-width: 0; }
+:is(#lb, .nt-doc) .mdc-h b { font-weight: 600; font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#lb, .nt-doc) .mdc-h time { margin-left: auto; flex: none; font-size: var(--fs-11, 11px); color: var(--lb-dim); }
+:is(#lb, .nt-doc) .mdc-h .av.mdc-av { width: 20px; height: 20px; min-width: 20px; flex: none; font-size: 10px; }
+:is(#lb, .nt-doc) .mdc-t { white-space: normal; overflow-wrap: anywhere; }
+:is(#lb, .nt-doc) .mdc-acts { display: flex; gap: 4px; margin-top: 6px; }
+:is(#lb, .nt-doc) .mdc-card button, :is(#lb, .nt-doc) .mdc-fb button { height: 26px; padding: 0 10px; border-radius: 13px; font: 500 var(--fs-12)/1 var(--f-sys); color: var(--lb-ink); background: var(--lb-chip);
+  transition: background-color .16s var(--ease), transform .12s var(--ease), opacity .16s var(--ease); }
+:is(#lb, .nt-doc) .mdc-card button:hover { background: var(--lb-chip-h); }
+:is(#lb, .nt-doc) .mdc-card button:active { transform: scale(.94); }
+:is(#lb, .nt-doc) .mdc-card button:disabled { opacity: .5; }
+:is(#lb, .nt-doc) .mdc-card button.mdc-pri { background: var(--accent); color: var(--accent-ink, #fff); }
+:is(#lb, .nt-doc) .mdc-card button.mdc-pri:hover { filter: brightness(1.06); }
+:is(#lb, .nt-doc) .mdc-fold { display: flex; align-items: center; gap: 6px; width: 100%; height: auto !important; min-height: 30px; padding: 4px 10px !important; border-radius: 10px !important;
+  color: var(--lb-dim) !important; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#lb, .nt-doc) .mdc-ok { color: var(--accent); font-weight: 700; }
+:is(#lb, .nt-doc) .mdc-form textarea { display: block; width: 100%; box-sizing: border-box; min-height: 54px; max-height: 40vh; resize: vertical; margin: 2px 0 6px; padding: 7px 9px;
+  border: 0; border-radius: 9px; outline: none; font: var(--fs-13)/1.5 var(--f-sys); color: var(--lb-ink); background: var(--lb-frame);
+  box-shadow: inset 0 0 0 1px var(--lb-line); transition: box-shadow .16s var(--ease); }
+:is(#lb, .nt-doc) .mdc-form textarea:focus { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
+:is(#lb, .nt-doc) .mdc-fb { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+:is(#lb, .nt-doc) .mdc-kh { margin-right: auto; font-size: var(--fs-11, 11px); color: var(--lb-dim); }
+
+/* floating buttons: 💬 评论 under a selection, 💬 beside a block */
+:is(#lb, .nt-doc) .mdc-fab, :is(#lb, .nt-doc) .mdc-bb { position: absolute; z-index: 3; display: grid; place-items: center; border-radius: 999px; font: 600 var(--fs-12)/1 var(--f-sys);
+  color: var(--accent-ink, #fff); background: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.18); animation: mdc-pop .16s var(--ease) backwards;
+  transition: transform .12s var(--ease), filter .16s var(--ease); }
+:is(#lb, .nt-doc) .mdc-fab { height: 30px; padding: 0 12px; }
+:is(#lb, .nt-doc) .mdc-bb { width: 26px; height: 26px; padding: 0; font-size: 13px; color: var(--lb-ink); background: var(--lb-chip-h); box-shadow: inset 0 0 0 1px var(--lb-line); }
+:is(#lb, .nt-doc) .mdc-bb:hover, :is(#lb, .nt-doc) .mdc-fab:hover { filter: brightness(1.08); }
+:is(#lb, .nt-doc) .mdc-fab:active, :is(#lb, .nt-doc) .mdc-bb:active { transform: scale(.9); }
+:is(#lb, .nt-doc) .mdc-fab[hidden], :is(#lb, .nt-doc) .mdc-bb[hidden] { display: none; }
+@keyframes mdc-pop { from { opacity: 0; transform: scale(.85); } }
+@media (hover: none) and (pointer: coarse) { :is(#lb, .nt-doc) .mdc-kh { visibility: hidden; } :is(#lb, .nt-doc) .mdc-bb { width: 32px; height: 32px; font-size: 15px; } :is(#lb, .nt-doc) .mdc-card button { height: 32px; padding: 0 13px; } }
+@media (max-width: 760px) { :is(#lb, .nt-doc) .mdc-hint { flex-basis: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  :is(#lb, .nt-doc) .mdc-grp, :is(#lb, .nt-doc) .mdc-card, :is(#lb, .nt-doc) mark.mdc-hl { transition: none; } :is(#lb, .nt-doc) .mdc-new, :is(#lb, .nt-doc) .mdc-fab, :is(#lb, .nt-doc) .mdc-bb { animation: none; }
+  :is(#lb, .nt-doc) .mdc-card button:active, :is(#lb, .nt-doc) .mdc-fab:active, :is(#lb, .nt-doc) .mdc-bb:active { transform: none; } }
+
+/* textures: Leather = a pressed groove + stitch down the left edge; knit = a dashed thread inside the edge */
+html[data-texture^="leather"] :is(#lb, .nt-doc) .mdc-card:not(.is-fold) { box-shadow: inset 0 1px 0 var(--lt-hi), inset 0 0 0 1px var(--lt-groove), var(--lt-sh); }
+html[data-texture^="leather"] :is(#lb, .nt-doc) .mdc-card:not(.is-fold)::before { width: var(--lt-sw); left: 6px; border-radius: 0; background: var(--lt-st-v); opacity: 1; }
+html[data-texture^="leather"] :is(#lb, .nt-doc) .mdc-card.mdc-on { box-shadow: inset 0 1px 0 var(--lt-hi), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), var(--lt-sh); }
+html[data-texture^="knit"] :is(#lb, .nt-doc) .mdc-card:not(.is-fold) { outline: 1px dashed var(--kn-thread); outline-offset: -4px; }
+html[data-texture^="knit"] :is(#lb, .nt-doc) .mdc-bar { border-bottom-style: dashed; border-bottom-color: var(--kn-thread); }

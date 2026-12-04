@@ -19,8 +19,10 @@ import { lookBtns } from "../rolelook.js";
 import { catPage, doneOpen, questsPage } from "./quests.js";
 import { RV, askGroups, askGuard, decHead, decRow, decisions, grpHTML, nowBlock, reviewCard, reviewRow, todayBlock } from "./review.js";
 import { ongoingPage, schedPage } from "./schedule.js";
+import { renderNotes, wireNotes } from "./notes.js";
 import { hooks, liveItem, wkAttr, wkFx, wkTag, workersOf } from "../../app.js";
 const PAGES = {
+  notes() { return renderNotes(); },   /* t-notes: keeps its own DOM (returns null); notes are files in local/notes/ */
   quests() { return questsPage(); },
   market() { return window.Market ? Market.page(pageHead("market")) : pageHead("market"); },
   /* t-hm-build: web/market.js (null = keep its DOM) */
@@ -229,6 +231,7 @@ function renderPage(scrollTop) {
 const docTop = () => { if (!matchMedia("(max-width: 760px)").matches) return; requestAnimationFrame(() => { const d = document.querySelector(".docs"); if (d) d.scrollIntoView({ block: "start" }); }); };
 
 function wirePages() {
+  wireNotes();   /* t-notes */
   // ===== ui20 (t-role-tasks): task list inside each roster card. Open work grouped doing > review > todo > waiting; done collapsed (latest 3). Rows reuse data-item -> openItem. =====
   UI.rcx = UI.rcx || {};
   document.addEventListener("click", e => {

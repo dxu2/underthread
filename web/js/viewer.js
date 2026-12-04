@@ -112,6 +112,7 @@
   const lbUrl = u => { const k = u.indexOf("#"), b = k < 0 ? u : u.slice(0, k); return b + (b.includes("?") ? "&" : "?") + "lb=1" + (k < 0 ? "" : u.slice(k)); };
   function show() {
     const it = items[idx], st = $(".lb-stage", root), phone = phoneQ.matches;
+    if (window.MDC) MDC.unmount();   // t-md-comment
     stopVideo(); zoom = { s: 1, x: 0, y: 0 }; pct();
     root.classList.toggle("is-video", it.kind === "video"); root.classList.toggle("is-pdf", it.kind === "pdf");
     root.classList.toggle("is-doc", it.kind === "doc"); root.classList.toggle("is-html", it.kind === "html");
@@ -157,6 +158,7 @@
         box.innerHTML = (/\.md$/i.test(it.url) && window.md ? window.md(s) : `<pre class="lb-txt">${esc(s)}</pre>`)
           + (cut ? `<p class="lb-cut">${L(`文件较大（${kb(t)} KB），这里只显示前 ${kb(s)} KB。`, `Large file (${kb(t)} KB): showing the first ${kb(s)} KB.`)} ${raw}</p>` : "");
         if (!it.size) { it.size = new Blob([t]).size; cnt(); }
+        if (/\.md$/i.test(it.url) && window.MDC) MDC.mount(box, it);   // t-md-comment: select a passage -> comment (web/js/mdcomments.js)
       }).catch(() => { if (items[idx] === it && box.isConnected) box.innerHTML = `<p class="lb-cut">${L("读不到这个文件。", "Couldn't read this file.")} ${raw}</p>`; });
     } else {
       const alpha = /\.(png|webp|gif|avif|svg)(\?|$)/i.test(it.url) ? " lb-alpha" : "";   // transparent images sit on a light checkerboard
@@ -237,7 +239,7 @@
       show(); try { $(".lb-x", root).focus({ preventScroll: true }); } catch (_) { }
       return;
     }
-    stopVideo(); dropPre();
+    stopVideo(); dropPre(); if (window.MDC) MDC.unmount();
     const fin = () => { root.classList.remove("on", "out"); $(".lb-stage", root).innerHTML = ""; back = null; $(".lb-frame", root).style.transform = ""; $(".lb-bg", root).style.opacity = ""; document.body.classList.remove("lb-open"); window.scrollTo(0, scrollY0);
       const f = from; from = null; if (f && f.isConnected && !root.classList.contains("on")) try { f.focus({ preventScroll: true }); } catch (_) { } };
     if (reduce) fin(); else { root.classList.add("out"); setTimeout(fin, 180); }
@@ -256,6 +258,9 @@
   addEventListener("keydown", e => {
     if (!root || !root.classList.contains("on") || e.defaultPrevented || e.isComposing) return;
     if (document.body.classList.contains("pal-on")) return;
+    /* t-md-comment: typing in a comment box: keys are text (arrows move the caret, Tab goes to 发送); Esc closes that box only */
+    const ed = e.target && e.target.closest && e.target.closest("textarea, input");
+    if (ed && root.contains(ed)) { if (e.key === "Escape" && window.MDC && MDC.cancel(ed)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     if (e.key === "Tab") {   // R4-12: Tab / Shift+Tab cycle through the viewer's own visible controls only
       const f = [...root.querySelectorAll("button, a[href], video, iframe, .lb-doc")].filter(x => !x.hidden && x.offsetParent !== null);
       if (f.length) { const k = f.indexOf(document.activeElement), n = k < 0 ? (e.shiftKey ? f.length - 1 : 0) : (k + (e.shiftKey ? -1 : 1) + f.length) % f.length; f[n].focus(); }

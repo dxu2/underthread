@@ -334,7 +334,7 @@ const dw = document.getElementById("drawer");
 const dwSync = () => { const s = dw && dw.querySelector(".dw-scroll"), on = !!(s && !dw.hidden && s.scrollTop > 6); if (dw && dw.classList.contains("dw-scrolled") !== on) dw.classList.toggle("dw-scrolled", on); };
 
 // keyboard up → tab bar and action bars step aside
-const isField = el => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|button|file)$/.test(el.type)));
+const isField = el => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|button|file)$/.test(el.type)) || (el.isContentEditable && !!el.closest(".nt-edit")));   // t-notes: the note editor is a contenteditable
 
 // iOS home-screen app: the layout viewport can come up short by the safe areas (black band under the tab bar).
 // Measure the real screen height into --app-h; body.vp-fix only when the viewport really is short.

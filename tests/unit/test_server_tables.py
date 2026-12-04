@@ -44,7 +44,7 @@ ROUTES = [
     ("GET", "/", "", "api.routes.web"), ("GET", "/api/archive", "", "api.routes.state"), ("GET", "/api/avatar-choices", "", "api.routes.actions"), ("GET", "/api/doc", "", "api.routes.docs"),
     ("GET", "/api/docs", "", "api.routes.docs"), ("GET", "/api/ext", "", "api.routes.health"), ("GET", "/api/feeds", "", "api.routes.feeds"), ("GET", "/api/handoffs", "", "api.routes.state"),
     ("GET", "/api/health", "", "api.routes.health"), ("GET", "/api/history", "", "api.routes.state"),
-    ("GET", "/api/item", "", "api.routes.state"), ("GET", "/api/live/*", "", "_ext_live_server"), ("GET", "/api/memory", "", "api.routes.docs"),
+    ("GET", "/api/item", "", "api.routes.state"), ("GET", "/api/live/*", "", "_ext_live_server"), ("GET", "/api/md-comments", "", "api.routes.mdcomments"), ("GET", "/api/memory", "", "api.routes.docs"), ("GET", "/api/notes", "", "api.routes.notes"), ("GET", "/api/note", "", "api.routes.notes"),
     ("GET", "/api/push/history", "", "api.routes.push"), ("GET", "/api/push/key", "", "api.routes.push"),
     ("GET", "/api/push/latest", "", "api.routes.push"), ("GET", "/api/push/status", "", "api.routes.push"),
     ("GET", "/api/presets", "", "api.routes.hr"), ("POST", "/api/preset", "", "api.routes.hr"),
@@ -59,7 +59,7 @@ ROUTES = [
     ("GET", "/avatars/*", "late", "api.routes.web"), ("GET", "/avatars/_s/index.json", "late", "api.routes.web"),
     ("GET", "/static/*", "late", "api.routes.web"), ("GET", "/uploads/*", "late", "api.routes.web"), ("GET", "/work/*", "late", "api.routes.web"),
     ("POST", "/api/action", "", "api.routes.actions"), ("POST", "/api/hire", "", "api.routes.hr"),
-    ("POST", "/api/interview", "", "api.routes.hr"), ("POST", "/api/push/log", "", "api.routes.push"),
+    ("POST", "/api/interview", "", "api.routes.hr"), ("POST", "/api/notes", "", "api.routes.notes"), ("POST", "/api/push/log", "", "api.routes.push"),
     ("POST", "/api/push/prefs", "", "api.routes.push"), ("POST", "/api/push/subscribe", "", "api.routes.push"),
     ("POST", "/api/push/test", "", "api.routes.push"), ("POST", "/api/push/unsubscribe", "", "api.routes.push"),
     ("POST", "/api/transcribe", "", "api.routes.media"), ("POST", "/api/upload", "", "api.routes.media"),
@@ -69,7 +69,7 @@ ROUTES = [
 
 A, SC, SN = "api.routes.actions", "api.routes.schedules", "api.routes.snooze"
 ACTIONS = {"answer": A, "approve": A, "archive": A, "calendar_add": A, "calendar_del": A, "chat": A, "chat_seen": A, "comment": A,
-           "dm": A, "done": A, "ext_set": A, "lesson": A, "mail_read": A, "new_task": A, "notice_dismiss": A, "onboarding": "api.routes.setup", "owner_location": A, "owner_name": A, "ping": A, "reassign": A, "reject": A,
+           "dm": A, "done": A, "ext_set": A, "lesson": A, "mail_read": A, "md_comment": "api.routes.mdcomments", "new_task": A, "notice_dismiss": A, "onboarding": "api.routes.setup", "owner_location": A, "owner_name": A, "ping": A, "reassign": A, "reject": A,
            "reopen": A, "report_request": A, "role_look": A, "routine_pause": SC, "routine_resume": SC, "schedule_fire": SC, "schedule_pause": SC,
            "schedule_resume": SC, "schedule_rm": SC, "set_category": A, "set_stage": A, "snooze": SN, "stamina": A, "studio_mode": A, "unsnooze": SN,
            "widget_layout": A}
