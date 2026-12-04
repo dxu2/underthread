@@ -1,4 +1,5 @@
 """t-onb-polish: the steward's sessions count as Steward from what they do (the heartbeat tool calls), not from the session title."""
+import datetime as dt
 import json
 import os
 import tempfile
@@ -6,7 +7,10 @@ import unittest
 
 from core import usage_roll as U
 
-TS = "2026-11-19T10:00:00Z"
+# Dated today: Roll drops days older than KEEP_DAYS, so a fixed date fails the suite two weeks later.
+_NOW = dt.datetime.now().astimezone()
+TS = _NOW.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+DAY = _NOW.date().isoformat()
 
 
 def bash(cmd, mid):
@@ -62,7 +66,7 @@ class Roles(unittest.TestCase):
                 f.write(json.dumps(d) + "\n")
 
     def roles(self, r):
-        return {x["id"]: x["new"] for x in r.report(day="2026-11-19")["roles"]}
+        return {x["id"]: x["new"] for x in r.report(day=DAY)["roles"]}
 
     def test_live_scan_marks_steward_and_keeps_quotes_other(self):
         self.write("s1", [user("Start the manager per manager.md"), bash("python3 stateutil.py set-agent manager --status working", "m1")])
@@ -79,7 +83,7 @@ class Roles(unittest.TestCase):
         r = U.Roll(self.root)
         r.ledger = {}
         r.data = {"files": {"s1": {"off": os.path.getsize(os.path.join(self.proj, "s1.jsonl")), "ids": ["m1"]}},
-                  "days": {"2026-11-19": {"s1": [10, 0, 0, 5, 1]}}}
+                  "days": {DAY: {"s1": [10, 0, 0, 5, 1]}}}
         r.t = 0
         self.assertEqual(self.roles(r).get("manager"), 15)
         with open(r.ledger_path) as f:
