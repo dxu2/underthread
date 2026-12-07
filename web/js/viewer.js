@@ -39,7 +39,9 @@
     set(".lb-new", L("↗ 新标签", "↗ New tab"), L("在新标签打开", "Open in new tab")); set(".lb-dl", null, L("保存", "Save"));
     set(".lb-prev", null, L("上一张", "Previous")); set(".lb-next", null, L("下一张", "Next"));
   }
-  const canShareFiles = () => { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File([""], "x.png", { type: "image/png" })] })); } catch (_) { return false; } };
+  const canShareFiles = pdf => { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [pdf ? new File([""], "x.pdf", { type: "application/pdf" }) : new File([""], "x.png", { type: "image/png" })] })); } catch (_) { return false; } };
+  /* t-pdf-share: on phone a PDF gets a 「分享」 button (home-screen app: the new tab has no Safari toolbar, so no share / back) */
+  const pdfShare = it => phoneQ.matches && it.kind === "pdf" && canShareFiles(true);
   const fmtMB = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 
   function entry(el) {
@@ -135,7 +137,9 @@
     } else if (it.kind === "pdf") {
       if (phone) {   // iOS renders only page 1 of a PDF inside an iframe: show the cover and send the whole file to a new tab
         put(st, `<div class="lb-pdfc"><img class="lb-cover" src="${thumbOf(it.url, 900)}" alt="${esc(it.name)}" draggable="false" onerror="this.remove()">
-          <a class="lb-pdfgo" href="${esc(it.url)}" target="_blank" rel="noopener">${L("新标签打开 PDF", "Open PDF in new tab")}</a></div>`);
+          <div class="lb-pdfbar"><a class="lb-pdfgo" href="${esc(it.url)}" target="_blank" rel="noopener">${L("新标签打开 PDF", "Open PDF in new tab")}</a>${pdfShare(it)
+            ? `<button type="button" class="lb-pdfgo lb-pdfsh">${L("分享", "Share")}</button>` : ""}</div></div>`);
+        const sh = $(".lb-pdfsh", st); if (sh) { sh.addEventListener("click", pdfShareClick); dlLabel(); }
       } else put(st, `<iframe class="lb-media lb-pdf" src="${esc(it.url)}#view=FitH" title="${esc(it.name)}"></iframe>`);
     } else if (it.kind === "html") {
       /* t-inapp-html: sandbox WITHOUT allow-same-origin, so the page stays opaque (no cookies, its POSTs carry Origin: null and the guard refuses
@@ -181,6 +185,8 @@
     const share = phoneQ.matches && !FRAMED.test(it.kind) && canShareFiles();
     dl.textContent = !share ? (phoneQ.matches && !FRAMED.test(it.kind) ? L("⤓ 保存原图", "⤓ Save original") : L("⤓ 保存", "⤓ Save")) : pre && pre.state === "loading" ? L("准备中…", "Preparing…") : L("⤓ 保存原图", "⤓ Save original");
     dl.classList.toggle("wait", !!(share && pre && pre.state === "loading"));
+    const sh = $(".lb-pdfsh", root), ld = !!(pre && pre.url === it.url && pre.state === "loading");
+    if (sh) { sh.textContent = ld ? L("准备中…", "Preparing…") : L("分享", "Share"); sh.classList.toggle("wait", ld); }
   }
   /* fetch the original into a File; resolves to pre (state ready / big / fail) */
   function grab(it, big) {
@@ -193,7 +199,7 @@
       return r.blob();
     }).then(b => {
       if (!b || pre !== p) return p;
-      const type = b.type || (/\.png$/i.test(it.url) ? "image/png" : /\.(jpe?g)$/i.test(it.url) ? "image/jpeg" : /\.mp4$/i.test(it.url) ? "video/mp4" : "application/octet-stream");
+      const type = b.type || (/\.png$/i.test(it.url) ? "image/png" : /\.(jpe?g)$/i.test(it.url) ? "image/jpeg" : /\.mp4$/i.test(it.url) ? "video/mp4" : /\.pdf$/i.test(it.url) ? "application/pdf" : "application/octet-stream");
       const nm = (it.name && /\.[a-z0-9]{2,5}$/i.test(it.name) ? it.name : decodeURIComponent(it.url.split("?")[0].split("/").pop() || "image")).replace(/[\\/:*?"<>|]/g, "_");
       p.file = new File([b], nm, { type }); p.size = it.size = b.size; p.state = "ready";
       if (items[idx] === it) cnt();
@@ -202,7 +208,7 @@
   }
   function prefetch(it, phone) {
     dropPre();
-    if (!phone || FRAMED.test(it.kind) || !canShareFiles()) { dlLabel(); return; }
+    if (!phone || (FRAMED.test(it.kind) ? !pdfShare(it) : !canShareFiles())) { dlLabel(); return; }
     grab(it, false); dlLabel();
   }
   function fallbackDL(dl) { dl.dataset.nosh = "1"; dl.click(); delete dl.dataset.nosh; toast(L("已存到 文件 → 下载", "Saved to Files → Downloads")); }
@@ -227,6 +233,20 @@
     if (p && p.state === "loading") { toast(L("原图还在准备，稍等一下再点", "The original is still loading, tap again in a moment")); return; }
     if (p && p.state === "fail") return fallbackDL(dl);
     // big file (or no prefetch): fetch now, then try the share; Safari may refuse it without the tap -> download
+    toast(L("文件较大，取完会再弹分享", "Large file: the share sheet opens once it's fetched"));
+    grab(it, true).then(q => { if (items[idx] !== it || !root.classList.contains("on")) return; if (q.state === "ready" && q.file && navigator.canShare({ files: [q.file] })) doShare(dl, q.file); else fallbackDL(dl); });
+  }
+  /* t-pdf-share: the phone PDF 「分享」 tap, same path as 「保存原图」 (prefetched File, share() inside the tap, refused -> plain download) */
+  function pdfShareClick(e) {
+    e.preventDefault(); e.stopPropagation();
+    const it = items[idx], dl = $(".lb-dl", root); if (!it || it.kind !== "pdf") return;
+    const p = pre && pre.url === it.url ? pre : null;
+    if (p && p.state === "ready" && p.file) {
+      if (navigator.canShare({ files: [p.file] })) return void doShare(dl, p.file);
+      return fallbackDL(dl);
+    }
+    if (p && p.state === "loading") { toast(L("PDF 还在准备，稍等一下再点", "The PDF is still loading, tap again in a moment")); return; }
+    if (p && p.state === "fail") return fallbackDL(dl);
     toast(L("文件较大，取完会再弹分享", "Large file: the share sheet opens once it's fetched"));
     grab(it, true).then(q => { if (items[idx] !== it || !root.classList.contains("on")) return; if (q.state === "ready" && q.file && navigator.canShare({ files: [q.file] })) doShare(dl, q.file); else fallbackDL(dl); });
   }
