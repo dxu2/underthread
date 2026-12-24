@@ -135,7 +135,7 @@ module.exports = {
       c.check("phone: no desk cover on the list (not even hidden: no thumb fetched)", ph[0].found && !ph[0].cv && !ph[0].shown, ph);
       c.check("phone: list unchanged (block wrapper, no columns, one column, full-width cards, no sideways scroll)", a.display === "block" && !a.cols && a.top.length >= 2 && a.top[0].l === a.top[1].l && a.top[0].w >= a.gw - 2 && a.sw <= a.vw, a);
       const ph2 = await p.evaluate(() => ({ tail: !!document.querySelector("#pagebody .ask-tail"), fold: !!document.querySelector("#pagebody .wait-d.snz") }));
-      c.check("phone: chips and pills as before (no .ask-tail, no folded snooze pill)", !ph2.tail && !ph2.fold, ph2);
+      c.check("phone: 其他… / 还有 N 题 grouped at the end of the chips (r-improve-1213 P3), no folded snooze pill", ph2.tail && !ph2.fold, ph2);
       await c.shot("phone-main-knit");
       c.check("phone: no page errors", !errs.length, errs);
       return;
