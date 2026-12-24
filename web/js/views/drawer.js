@@ -18,7 +18,7 @@ import { contentMode } from "./left.js";
 import { MB, closeMailbox, itemMailRead, nrMail, nrRead } from "./mail.js";
 import { MOBQ } from "./pages/common.js";
 import { renderPage } from "./pages/index.js";
-import { askBlock, askFold, askFoldWire, askGuard, askRow, askWait, askWaitL, awaitsUser, okAria, okDockIn, okDone, okLabel, okShort, openAsks } from "./pages/review.js";
+import { askBlock, askFold, askFoldWire, askGuard, askRow, awaitsUser, okAria, okDockIn, okDone, okLabel, okShort, onYouKind, openAsks } from "./pages/review.js";
 import { RMQ, hooks, wkBand, workersOf } from "../app.js";
 const drawerAtt = [];
 const DW = { to: null, pop: [], sel: 0, open: new Set(), n: 0, fresh: false, stampPre: null, askOpen: new Set(), sumOpen: new Set() };   // askOpen / sumOpen: item ids (t-ui-next 1, 4)
@@ -82,7 +82,7 @@ function openItemNow(id, nav) {
   if (!nav) dwStack = [];
   UI.item = id; drawerAtt.length = 0; ATT.lastCard = id;   // t-lib-attach: 「刚才看的卡」
   { const un = nrMail(id).sort((x, y) => x.t.localeCompare(y.t)); DW.hitT = ""; DW.jumpT = un.length ? Date.parse(un[0].t) - 3000 : 0; if (un.length) { nrRead(un.map(m => m.id)); setTimeout(() => { if (UI.page === "review") renderPage(); }, 0); } }   // t-home-newreplies
-  DW.to = null; DW.pop = []; DW.open = new Set(); DW.n = 0; DW.fresh = false;
+  DW.to = null; DW.pop = []; DW.open = new Set(); DW.n = 0; DW.fresh = false; DW.win = null;
   itemMailRead(id);   // r-improve-1102 P3: opening a card reads all of its mailbox entries, not only the new replies
   const dw = $("#drawer"); clearTimeout(DW.ct); const wasOpen = !dw.hidden && dw.classList.contains("open"); dw.hidden = false;
   dw.innerHTML = `<div class="dw-top"></div><div class="dw-scroll"></div><nav class="dw-toc" hidden></nav>
@@ -161,7 +161,7 @@ function openItemNow(id, nav) {
       if (DW.sending) return;   // t-detail-send: a second ⌘↵ / plane tap while the first comment is in flight does not post it twice
       const to = DW.to || curItem().owner, aid = UI.item;
       DW.sending = true;
-      try { await api("comment", { item: UI.item, text, to, attachments: drawerAtt.slice() }); } finally { DW.sending = false; }
+      try { await api("comment", { item: UI.item, text, to, attachments: drawerAtt.slice() }); } catch (_) { return; } finally { DW.sending = false; }   /* not sent: api() said so, the text stays */
       annClear(aid); DRAFT.set("item:" + aid, ""); dTag();
       ta.value = ""; drawerAtt.length = 0; showAtt(); DW.to = null; drawTo(); closePop();
       const sc = $(".dw-scroll", dw); sc.scrollTop = sc.scrollHeight; jumpState();
@@ -172,7 +172,7 @@ function openItemNow(id, nav) {
   { // t-detail-jump: a card opens at its newest message and stays pinned there for the first few seconds while images / files / drafts
     // finish loading (load events + a ResizeObserver, see dwPinWatch). Any touch, wheel or key in the scroller unpins it at once, so a
     // user reading further up is never pulled down; after that the old rule applies (follow new messages only when already at the end).
-    const sc = $(".dw-scroll", dw); DW.pin = true; DW.pinUntil = Date.now() + 4000;
+    const sc = $(".dw-scroll", dw); DW.pin = true; DW.pinUntil = Date.now() + 4000; DW.refill = 0;
     const unpin = () => { DW.pin = false; }; ["wheel", "touchstart", "keydown", "mousedown"].forEach(k => sc.addEventListener(k, unpin, { passive: true }));
     sc.addEventListener("load", dwPinEnd, true); }
   /* t-perf-smooth F1: a fresh open is two steps. This frame: the panel, its header and the composer, and the slide starts at once. The thread (the
@@ -266,7 +266,9 @@ function tocSync() {
   }
   /* t-ri1111-a P4: at the very bottom the pill would sit on the last thread line (scrolling cannot clear it), so it steps aside there too */
   const atEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 8;
-  nav.classList.toggle("away", !TOC.open && (off || (PHONE.matches && atEnd)));   /* t-ui-fix-r3 R3-08: desk too: the folded pill sat on the first thread bubble once the draft was read */
+  /* r-improve-1212 P2: phone: the text ends above the pill, so what is under the pill now is the first reply */
+  const box = PHONE.matches && !TOC.open && $(".toc-box", nav), read = !!box && Math.min(mr.bottom, TOC.card.getBoundingClientRect().bottom) < box.getBoundingClientRect().top;
+  nav.classList.toggle("away", !TOC.open && (off || read || (PHONE.matches && atEnd)));   /* t-ui-fix-r3 R3-08: desk too: the folded pill sat on the first thread bubble once the draft was read */
   if (TOC.cur !== cur) {
     TOC.cur = cur; $$("[data-toc]", nav).forEach((b, i) => b.classList.toggle("on", i === cur));
     if (window.Glass) Glass.toc(nav);   /* t-toc-glass: slide the indicator to the lit line */
@@ -299,14 +301,18 @@ function seekRange(root, q, nth) {
 function seekItem(id, sp) {
   openItem(id);
   let tries = 0, set = -1;
+  const wide = (q, on) => { if ($(q)) return; DW.need = on; try { renderDrawer(); } finally { DW.need = null; } };   /* r-improve-1203 P1: the hit is older than the drawn part */
   const find = () => {
     const sc = $("#drawer .dw-scroll"); if (!sc || UI.item !== id) return null;
     if (sp.vkey) {
+      wide(`#drawer .cs > [data-vkey="${sp.vkey}"]`, e => e.vkey === sp.vkey);
       const key = sp.vkey === "cur" ? "xcur" : sp.vkey, folded = sp.vkey === "cur" ? DW.open.has(key) : !DW.open.has(key);
       if (folded && $(`.cs-card.draftc[data-vkey="${sp.vkey}"]`, sc)) { sp.vkey === "cur" ? DW.open.delete(key) : DW.open.add(key); renderDrawer(); }
       return $(`.cs-card.draftc[data-vkey="${sp.vkey}"] .md`, sc);
     }
-    return $(`[data-ti="${sp.ti}"]`, sc);
+    const cur = sp.tid && (ST.items || []).find(i => i.id === id), k = cur ? (cur.thread || []).findIndex(e => e.id === sp.tid) : -1;   /* by id: the list a search ran on can be shorter than the card's (r-improve-1203 P4) */
+    const ti = k >= 0 ? k : sp.ti; wide(`#drawer .cs > [data-ti="${ti}"]`, e => e._i === +ti);
+    return $(`[data-ti="${ti}"]`, sc);
   };
   const place = (flash) => {
     const sc = $("#drawer .dw-scroll"), blk = find(); if (!sc || !blk) return false;
@@ -356,6 +362,43 @@ function streamOf(it) {
   }
   return th.filter(e => !used.has(e._i)).concat(drafts).sort((a, b) => ms(a.t) - ms(b.t));
 }
+/* r-improve-1203 P1: a long card draws its newest DW_NEW entries; older ones wait behind 「更早的 N 条」 (DW_NEW more per tap). The current draft is
+   always drawn (contents list, preview, notes and 这一版改了什么 live on it): when it is older than that, it stands above the newest entries on
+   its own, with a second button for what lies between. DW.win = { lo, a, key }: stream index of the first entry of the newest part, of the part
+   that ends with the draft, and the entry at lo (found again after the stream moved). need = an entry that has to be drawn (search hit, first
+   unread reply). Only grows while the card is open, so nothing you are reading goes away. */
+const DW_NEW = 40, DW_SLACK = 10;   /* fewer than DW_SLACK hidden = draw them too: no button for three lines */
+const dwKey = e => e.kind === "draft" ? e.vkey : e.t + "|" + e.who + "|" + e.kind;
+function dwWin(stream, need) {
+  const n = stream.length, cur = stream.findIndex(e => e.vkey === "cur");
+  let w = DW.win;
+  if (!w) w = { lo: Math.max(0, n - DW_NEW), a: Math.max(0, cur) };
+  else if (w.lo > 0) { const at = stream.findIndex(e => dwKey(e) === w.key); w.lo = at >= 0 ? at : Math.min(w.lo, Math.max(0, n - DW_NEW)); }
+  if (w.two && cur >= w.lo) w.lo = Math.min(w.lo, w.a);   /* a new draft came in at the end: the earlier one, perhaps being read, stays drawn */
+  if (need >= 0 && need < w.lo && !(cur >= 0 && need >= w.a && need <= cur)) w.lo = need;
+  if (cur >= 0 && cur < w.lo) { w.a = Math.min(w.a, cur); if (w.lo - cur - 1 < DW_SLACK) w.lo = w.a; }
+  if (cur >= 0 && cur < w.lo) { if (w.a < DW_SLACK) w.a = 0; } else if (w.lo < DW_SLACK) w.lo = 0;
+  w.key = w.lo > 0 ? dwKey(stream[w.lo]) : "";
+  w.two = cur >= 0 && cur < w.lo; DW.win = w;
+  return w.two ? [[w.a, cur + 1], [w.lo, n]] : [[w.lo, n]];
+}
+/* one tap: DW_NEW more above the button. The entry under it keeps its place, also while images above it come in (1.5 s, or until you scroll) */
+function dwMore(b) {
+  const sc = $("#drawer .dw-scroll"), w = DW.win; if (!sc || !w) return;
+  let nx = b.nextElementSibling; while (nx && !nx.matches("[data-ti], [data-vkey]")) nx = nx.nextElementSibling; if (!nx) return;
+  const sel = nx.dataset.vkey ? `.cs > [data-vkey="${nx.dataset.vkey}"]` : `.cs > [data-ti="${nx.dataset.ti}"]`, off = nx.getBoundingClientRect().top;
+  const st = streamOf(curItem()), cur = st.findIndex(e => e.vkey === "cur");
+  if (b.dataset.dwOlder === "a") w.a = Math.max(0, w.a - DW_NEW);
+  else { w.lo = Math.max(cur >= 0 && cur < w.lo ? cur + 1 : 0, w.lo - DW_NEW); w.key = w.lo > 0 ? dwKey(st[w.lo]) : ""; }
+  const kb = document.activeElement === b, k = b.dataset.dwOlder;
+  DW.pin = false; DW.pinUntil = 0; renderDrawer(); DW.pin = false;
+  let live = true; const stop = () => { live = false; };
+  const align = () => { const e = live && $(sel, sc); if (e) sc.scrollTop += e.getBoundingClientRect().top - off; };
+  ["wheel", "touchstart", "keydown", "mousedown"].forEach(v => sc.addEventListener(v, stop, { passive: true, once: true }));
+  align(); jumpState();
+  if (kb) { const again = $(`[data-dw-older="${k}"]`, sc); if (again) again.focus({ preventScroll: true }); }
+  sc.addEventListener("load", align, true); setTimeout(() => { stop(); sc.removeEventListener("load", align, true); }, 1500);
+}
 // ui6: files bound to a version render in that version's card; the top list only keeps unbound ones (collapsed once any are bound)
 function topFiles(it) {
   const all = it.attachments || [];
@@ -387,7 +430,7 @@ function entryHTML(e, it) {
     const dk = e.dkind && e.dkind !== "task" ? t("k_" + e.dkind) : (e.old ? "" : t("k_task"));
     const conf = !e.old && it.confidence ? `<div class="conf">${t("confidence")} <b>${esc(UI.lang === "en" ? it.confidence : ({ high: "高", med: "中", medium: "中", low: "低" })[it.confidence] || it.confidence)}</b>${it.confidence_note ? (UI.lang === "en" ? ": " : "：") + esc(it.confidence_note) : ""}</div>` : "";
     return `<div class="cs-card draftc ${e.dkind === "deliverable" ? "deliverable" : ""} ${e.old ? "old" : ""} ${open ? "" : "folded"}" data-vkey="${e.vkey}">
-      <div class="cs-h">${av(agent(e.who), "sm")}<span class="nm">${esc(whoName(e.who))}</span><span class="at">@${esc(whoName("me"))}</span><span class="tm">· ${hm(e.t)}</span>
+      <div class="cs-h">${av(agent(e.who), "sm", it.id)}<span class="nm">${esc(whoName(e.who))}</span><span class="at">@${esc(whoName("me"))}</span><span class="tm">· ${hm(e.t)}</span>
         ${e.old ? `<span class="dtag dold">${UI.lang === "en" ? "Older" : "旧版"}</span>` : ""}${dk ? `<span class="dtag">${esc(dk)}</span>` : ""}${e.label ? `<span class="dlabel">${esc(e.label)}</span>` : ""}<span class="sp"></span><button data-copy-v="${e.vkey}">${t("copy")}</button></div>
       ${conf}${e.vkey === "cur" ? vdBlock(it) + (window.HT ? HT.diffBlock(it) : "") : ""}<div class="md">${md(e.text)}</div>${(e.atts || []).length ? `<div class="vatt">${attHTML(e.atts)}</div>` : ""}<button class="cs-more" data-fold="${e.vkey}">${open ? t("collapse") + " ▴" : t("expand") + " ▾"}</button></div>`;
   }
@@ -399,10 +442,10 @@ function entryHTML(e, it) {
       ${body}${attHTML(e.attachments)}</div>`;
   }
   if (e.kind === "msg") {
-    return `<div class="cs-card" data-t="${esc(e.t)}" data-ti="${e._i}" style="--acc:${esc(acc)}"><div class="cs-h">${av(agent(e.who), "sm")}<span class="nm">${esc(whoName(e.who))}</span><span class="at">@${esc(whoName(e.to || "me"))}</span><span class="tm">· ${hm(e.t)}</span></div>
+    return `<div class="cs-card" data-t="${esc(e.t)}" data-ti="${e._i}" style="--acc:${esc(acc)}"><div class="cs-h">${av(agent(e.who), "sm", it.id)}<span class="nm">${esc(whoName(e.who))}</span><span class="at">@${esc(whoName(e.to || "me"))}</span><span class="tm">· ${hm(e.t)}</span></div>
       <div class="md">${md(e.text)}</div>${attHTML(e.attachments)}</div>`;
   }
-  return `<div class="cs-line ${esc(e.kind || "")}" data-ti="${e._i}"><div class="in"><span class="tm">${hm(e.t)}</span>${e.who === "me" ? av("me", "sm") : av(agent(e.who), "sm")}<span class="nm">${esc(whoName(e.who))}</span><span class="tx">${md.refs(esc(e.kind === "event" ? askEvShort(e.text, it) || evText(e.text) : srvT(e.text, true)))}${attHTML(e.attachments)}</span></div></div>`;
+  return `<div class="cs-line ${esc(e.kind || "")}" data-ti="${e._i}"><div class="in"><span class="tm">${hm(e.t)}</span>${e.who === "me" ? av("me", "sm") : av(agent(e.who), "sm", it.id)}<span class="nm">${esc(whoName(e.who))}</span><span class="tx">${md.refs(esc(e.kind === "event" ? askEvShort(e.text, it) || evText(e.text) : srvT(e.text, true)))}${attHTML(e.attachments)}</span></div></div>`;
 }
 /* r-improve-1129 P4: while a question is still open, its 「提问 · q（A（推荐） / B / …）」 line shows only the question: the options are in the
    question bar right below. Answered or withdrawn -> the full line again. Display only; the stored event keeps every option. */
@@ -571,9 +614,11 @@ function annPaint() {   // highlights + inline notes in the draft, and the 「N 
   $$(".an-note", dw).forEach(x => x.remove());
   $$("mark.an-hl", dw).forEach(m => m.replaceWith(...m.childNodes));
   const cards = [...$$('.cs-card.draftc[data-vkey="cur"] .md', dw), ...$$(".cs-card.draftc .md", dw)];
+  let far = !!DW.win && DW.win.lo > 0 && (curItem().versions || []).length > $$(".cs-card.draftc.old", dw).length;   /* r-improve-1203 P1: older drafts not drawn yet */
   L.forEach((n, i) => {
     let m = null; for (const md of cards) { m = annMark(md, n.q, "an-hl"); if (m) break; }
-    n.lost = !m;
+    n.lost = !m && !far;
+    if (!m && far === true) { far = 1; const id = UI.item; DW.win.lo = 0; setTimeout(() => { if (UI.item === id) renderDrawer(); }, 0); }   /* the note may sit in one of them: draw them all, then look again */
     if (m) { const blk = m.closest("p, li, blockquote, h1, h2, h3, h4, pre, tr") || m; blk.insertAdjacentHTML("afterend", `<button type="button" class="an-note" data-an-edit="${i}"><small>${zh ? "我的批注" : "My note"} · ${i + 1}</small>${esc(n.t)}</button>`);
       const c = m.closest(".cs-card.draftc.folded"); if (c) c.classList.remove("folded"); }
   });
@@ -592,13 +637,20 @@ const skDraft = () => `<div class="sk sk-dw" data-sk aria-busy="true" aria-label
 // t-perf E: everything a poll can change that the open detail draws: the card, its parent / sub-cards, the team (rings, names, tool badges),
 // routines, owner name / avatars, language. A poll whose signature matches skips renderDrawer, so the DOM (scroll, selection, running
 // animations such as the 新回复 ring) stays as it is. Every direct renderDrawer() call (your clicks, opening, folding) still rebuilds.
-const DW_SKIP = { last_seen: 1, activity: 1 };
+/* r-improve-1203 P1: a teammate's status counts only when it shows here: working on this card, its parent or a sub-card, or working on no named
+   card while having a line in this thread (av() rings it then). Before, any set-agent of anyone rebuilt the open card. Names, titles, colour,
+   picture and on / off count for everyone (owner menu). */
+function dwTeam(it, par, kids) {
+  const near = new Set([it.id, par && par.id, ...kids.map(k => k.id)]), here = new Set((it.thread || []).map(e => e.who).concat(it.owner, kids.map(k => k.owner)));
+  return Object.values(ST.agents || {}).map(a => { const talks = here.has(a.id), on = a.status === "working" && (a.item ? near.has(a.item) : talks);
+    return [a.id, a.name, a.name_en, a.title, a.title_en, a.color, a.order, a.enabled, a.avpick, on && [a.item, a.since], talks && a.tool]; });
+}
 function dwSig() {
   const it = (ST.items || []).find(i => i.id === UI.item); if (!it) return "gone";
-  const par = parentOf(it), kids = childrenOf(it), ags = ST.agents || {};
-  return JSON.stringify([UI.item, UI.lang, MOBQ.matches, it, par && [par.id, par.title, par.stage, par.kind, par.updated, par.snooze],
+  const par = parentOf(it), kids = childrenOf(it);   /* keys sorted: the first poll after opening puts the fetched drafts back in another place of the object, which redrew every card once */
+  return JSON.stringify([UI.item, UI.lang, MOBQ.matches, Object.keys(it).sort().map(k => [k, it[k]]), par && [par.id, par.title, par.stage, par.kind, par.updated, par.snooze],
     kids.map(k => [k.id, k.title, k.stage, k.kind, k.owner, k.updated, k.activity, k.asks, k.snooze]),
-    Object.keys(ags).map(k => JSON.stringify(ags[k], (key, v) => DW_SKIP[key] ? undefined : v)), routineOf(it), ST.meta.owner, ST.meta.avatars]);
+    dwTeam(it, par, kids), routineOf(it), ST.meta.owner, ST.meta.avatars]);
 }
 /* t-ri1113-a P2: the dock's question bar (t-ask-bottom) repeats the first open question of the 要你拿主意 block above. While that question is on
    screen the bar folds away (.dup, a height + opacity transition); scrolled out of view it comes back, so long cards keep it and short cards stop
@@ -647,8 +699,8 @@ const DW_TWO_STEP = false;   // t-perf-smooth F1, see openItemNow
 function dwTopHTML(it) {   // t-detail-close B: words, not ✕, so it never reads as ending the card
   const opts = (list, cur) => list.map(([v, n]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
   const htOn = !!DW.ht && DW.ht.id === it.id && DW.ht.on;   /* r-improve-1124 P1: kept across re-renders so the title does not blink on each poll */
-  return `<div class="dw-lead${htOn ? " dw-ht-on" : ""}"><button class="dw-back" data-close aria-label="${UI.lang === "en" ? "Back" : "返回"}"><svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${UI.lang === "en" ? "Back" : "返回"}</span></button><span class="tag ${it.stage === "review" || awaitsUser(it) ? it.kind : askWait(it) ? "question" : ""}" title="${esc(it.stage === "review" || awaitsUser(it) ? t(it.kind === "task" ? "deliverable" : it.kind) : askWait(it) ? askWaitL() : stateTag(it))}"><span class="gl" aria-hidden="true">◆</span>${it.stage === "review" || awaitsUser(it) ? t(it.kind === "task" ? "deliverable" : it.kind) : askWait(it) ? askWaitL() : stateTag(it)}</span> <b class="dw-ht" title="${esc(it.title)}" data-ht-copy="${esc(it.id)}">${esc(it.title)}</b><button type="button" class="mono dim dw-id" data-copy-id="${esc(it.id)}" title="${UI.lang === "en" ? "Copy card id" : "复制卡号"}"><span>${esc(it.id)}</span><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><button type="button" class="dw-id dce-lnk" data-copy-link="${esc(it.id)}" title="${UI.lang === "en" ? "Copy link to this card" : "复制这张卡的链接"}" aria-label="${UI.lang === "en" ? "Copy link" : "复制链接"}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.4-2.4a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
-    <div class="r"><select data-f="category">${opts(CATS.map(c => [c, t(c)]), it.category)}</select><button class="dw-hide" data-close title="${UI.lang === "en" ? "Hide the panel · the card stays" : "收起面板 · 卡还在，随时从列表点回来"}"><span>${UI.lang === "en" ? "Hide" : "收起"}</span><svg viewBox="0 0 8 12" width="7" height="11" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
+  return `<div class="dw-lead${htOn ? " dw-ht-on" : ""}"><button class="dw-back" data-close aria-label="${UI.lang === "en" ? "Back" : "返回"}"><svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${UI.lang === "en" ? "Back" : "返回"}</span></button><span class="tag ${onYouKind(it) || ""}" title="${esc(stateTag(it))}"><span class="gl" aria-hidden="true">◆</span>${stateTag(it)}</span> <b class="dw-ht" title="${esc(it.title)}" data-ht-copy="${esc(it.id)}">${esc(it.title)}</b><button type="button" class="mono dim dw-id" data-copy-id="${esc(it.id)}" title="${UI.lang === "en" ? "Copy card id" : "复制卡号"}"><span>${esc(it.id)}</span><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><button type="button" class="dw-id dce-lnk" data-copy-link="${esc(it.id)}" title="${UI.lang === "en" ? "Copy link to this card" : "复制这张卡的链接"}" aria-label="${UI.lang === "en" ? "Copy link" : "复制链接"}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.4-2.4a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>
+    <div class="r"><select data-f="category" data-v="${esc(it.category)}" aria-label="${UI.lang === "en" ? "Category" : "分类"}">${opts(CATS.map(c => [c, t(c)]), it.category)}</select><button class="dw-hide" data-close title="${UI.lang === "en" ? "Hide the panel · the card stays" : "收起面板 · 卡还在，随时从列表点回来"}"><span>${UI.lang === "en" ? "Hide" : "收起"}</span><svg viewBox="0 0 8 12" width="7" height="11" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
 }
 function renderDrawer(first, fill) {
   if (DW.pend && !fill) { DW.pend.cancel(); first = true; }   // t-perf-smooth F1: a fresh open's fill was still pending: this render is it
@@ -661,19 +713,25 @@ function renderDrawer(first, fill) {
     return;
   }
   if (!it) { closeItem(true); return; }
-  if (it.slim) { fullItem(it.id).then(ok => { const n = (ST.items || []).find(i => i.id === it.id); if (ok && UI.item === it.id && n && !n.slim) renderDrawer(first);
-    else if (!ok && UI.item === it.id) { const s = $("#drawer .dw-scroll [data-sk]"); if (s) s.outerHTML = `<div class="sk-fail">${UI.lang === "en" ? "Drafts did not load · close and reopen the card to retry" : "草稿没加载出来 · 关掉再打开这张卡重试"}</div>`; } }); if (!first) return; }   // t-mobile-crash-state: draft + versions arrive a moment later
+  if (it.slim) { fullItem(it.id).then(ok => { const n = (ST.items || []).find(i => i.id === it.id); if (ok && UI.item === it.id && n && !n.slim) { const s0 = $("#drawer .dw-scroll"); DW.fromEnd = first && s0 && !DW.pin ? s0.scrollHeight - s0.scrollTop : null; try { renderDrawer(first && DW.pin); } finally { DW.fromEnd = null; } }   /* the older lines come in above: whoever is already reading keeps their place */
+    else if (ok && UI.item === it.id && n && n.slim && String(n.updated) >= String(it.updated) && (DW.refill = (DW.refill || 0) + 1) < 4) renderDrawer(first);   /* the card moved on while its copy was on the way: ask again */
+    else if (!ok && UI.item === it.id) { const s = $("#drawer .dw-scroll [data-sk]"); if (s) s.outerHTML = `<div class="sk-fail">${it.stage === "done" ? (UI.lang === "en" ? "Drafts did not load · close and reopen the card to retry" : "草稿没加载出来 · 关掉再打开这张卡重试") : (UI.lang === "en" ? "Earlier messages did not load · close and reopen the card to retry" : "更早的内容没加载出来 · 关掉再打开这张卡重试")}</div>`; } }); if (!first) return; }   // t-mobile-crash-state: draft + versions arrive a moment later
   const opts = (list, cur) => list.map(([v, n]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
   const ownerOpts = opts(agents().map(a => [a.id, `${aname(a)} · ${atitle(a)}`]), it.owner);
   $(".dw-top", dw).innerHTML = dwTopHTML(it);   // t-perf-smooth F1: same markup, shared with the first frame of a fresh open
   const sc = $(".dw-scroll", dw); const keep = sc.scrollTop;
   let lastDay = "";
   const stream = streamOf(it);
-  const eh = ringOnce(() => stream.slice().reverse().map(e => entryHTML(e, it))).reverse();   // t-m2-a ⓪: built newest first so only the newest line keeps a ring
-  const tl = stream.map((e, i) => {
-    const d = dayKey(new Date(e.t)); const sep = d !== lastDay ? `<div class="cs-day">${when(e.t).split(" ")[0]}</div>` : ""; lastDay = d;
-    return sep + eh[i];
-  }).join("");
+  /* r-improve-1203 P1: opened from 新回复, the first unread reply has to be among the drawn ones; a slim card has only its tail, all of it drawn */
+  const need = first && DW.jumpT ? stream.findIndex(e => e.kind === "msg" && e.who !== "me" && Date.parse(e.t) >= DW.jumpT) : DW.need ? stream.findIndex(DW.need) : -1;
+  const parts = it.slim ? [[0, stream.length]] : dwWin(stream, need);
+  const eh = {}; ringOnce(() => parts.slice().reverse().forEach(([a, b]) => { for (let i = b - 1; i >= a; i--) eh[i] = entryHTML(stream[i], it); }));   // t-m2-a ⓪: built newest first so only the newest line keeps a ring
+  const older = (n, k) => n > 0 ? `<button type="button" class="dw-older" data-dw-older="${k}">${UI.lang === "en" ? (k === "gap" ? `${n} more in between` : `${n} earlier`) : (k === "gap" ? `中间还有 ${n} 条` : `更早的 ${n} 条`)}<span aria-hidden="true">↑</span></button>` : "";
+  const tl = parts.map(([a, b], p) => { lastDay = "";
+    return older(p ? a - parts[0][1] : a, p ? "gap" : parts.length > 1 ? "a" : "lo") + stream.slice(a, b).map((e, k) => {
+      const d = dayKey(new Date(e.t)); const sep = d !== lastDay ? `<div class="cs-day">${when(e.t).split(" ")[0]}</div>` : ""; lastDay = d;
+      return sep + eh[a + k];
+    }).join(""); }).join("");
   const wasEnd = !first && nearEnd(sc), grew = !first && stream.length > DW.n; DW.n = stream.length;
   { // t-ask-bottom: the first unanswered question sits right above the reply box (same chips as the list cards: recommended one marked, a tap answers;
     // with more than one, they come one after another and the bar says how many are left). The full list stays in the card above as before.
@@ -681,7 +739,7 @@ function renderDrawer(first, fill) {
   const wsD = workersOf(it.id);   // t-oss-polish-1121 ②: one 处理中 band above the title on desk and phone (was: tag in .dw-top + phone .dw-wkrow)
   const par = parentOf(it), kids = childrenOf(it), en = UI.lang === "en";
   const parHTML = par ? `<button class="dw-parent" data-dw-nav="${esc(par.id)}"><span class="k">${en ? "Part of" : "属于"}</span><b>${esc(par.title)}</b><span class="st">${esc(rowLabel(par))}</span><svg viewBox="0 0 8 14" width="7" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5"/></svg></button>` : "";
-  const kidsHTML = kids.length ? `<div class="sec-h">${en ? "Sub-items" : "子单"} · ${kids.length}</div><div class="dw-kids">${kids.map(k => `<button class="dw-kid${k.stage === "done" ? " done" : ""}" data-dw-nav="${esc(k.id)}">${av(agent(k.owner), "sm")}<span class="t">${esc(k.title)}</span><span class="st s-${esc(grpOf(k))}">${esc(rowLabel(k))}</span><svg viewBox="0 0 8 14" width="7" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5"/></svg></button>`).join("")}</div>` : "";
+  const kidsHTML = kids.length ? `<div class="sec-h">${en ? "Sub-items" : "子单"} · ${kids.length}</div><div class="dw-kids">${kids.map(k => `<button class="dw-kid${k.stage === "done" ? " done" : ""}" data-dw-nav="${esc(k.id)}">${av(agent(k.owner), "sm", k.id)}<span class="t">${esc(k.title)}</span><span class="st s-${esc(grpOf(k))}">${esc(rowLabel(k))}</span><svg viewBox="0 0 8 14" width="7" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5"/></svg></button>`).join("")}</div>` : "";
   const dwTags = [...(it.platforms || []).map(p => `<span class="tag pf">${esc(PLAT[p] || p)}</span>`), ...(it.due ? [`<span class="tag">${t("due")} ${esc(it.due)}</span>`] : []),
     ...(it.tags || []).filter(x => !par || x !== par.id).map(x => `<span class="tag">#${esc(x)}</span>`)].join("");
   sc.innerHTML = `${wkBand(wsD)}${parHTML}<div class="dw-title">${window.Onboard ? Onboard.exT(it) : esc(it.title)}</div>${window.Onboard ? Onboard.exNote(it) : ""}${it.summary ? `<div class="dw-sum${DW.sumOpen.has(it.id) ? "" : " uin-clamp"}">${esc(it.summary)}</div><button type="button" class="uin-more" data-uin-sum hidden>${DW.sumOpen.has(it.id) ? (UI.lang === "en" ? "Show less ▴" : "收起 ▴") : (UI.lang === "en" ? "Show all ▾" : "展开全文 ▾")}</button>` : ""}
@@ -691,19 +749,20 @@ function renderDrawer(first, fill) {
     ${rtLine(it)}${kidsHTML}
     ${(it.evidence || []).length ? `<div class="sec-h">${t("evidence")}</div><ul class="ev md">${it.evidence.map(e => `<li>${md(e).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ul>` : ""}
     ${(it.links || []).length ? `<div class="sec-h">${t("links")}</div><ul class="ev md">${it.links.map(l => `<li>${md(l).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ul>` : ""}
-    ${topFiles(it)}
+    ${it.slim ? "" : topFiles(it)}
     <div class="sec-h">${t("thread")}</div>${it.slim ? skDraft() : ""}<div class="cs">${tl}</div>
     <div class="cs-jump"><div class="wrap"><button data-jump="top" hidden><span class="ic">↑</span><span class="lb">${t("jump_top")}<small>TOP</small></span></button><button data-jump="end" hidden><span class="ic">↓</span><span class="lb">${t("jump_new")}<small>LATEST</small></span><i class="new" hidden></i></button></div></div>`;
   { // t-ui-next 4: the summary toggle only shows when the 3-line clamp actually cuts text (or it is open); folded cards only need their toggle
     // when they actually overflow. t-perf-smooth F1: every box is measured folded in ONE layout (fold all, read all, unfold, then write);
     // it used to be read-then-write per card, one forced layout each (95 ms on a long card).
+    if (md.tblFit) md.tblFit(sc);   /* r-improve-1220 P1 */
     const sm = $(".dw-sum", sc), sb = $("[data-uin-sum]", sc), cs = [...sc.querySelectorAll(".cs-card.draftc")], un = cs.filter(c => !c.classList.contains("folded"));
     un.forEach(c => c.classList.add("folded"));
     const sumCut = sm && sb ? sm.scrollHeight > sm.clientHeight + 2 : false, long = cs.map(c => { const m = $(".md", c); return m.scrollHeight > m.clientHeight + 4; });
     un.forEach(c => c.classList.remove("folded"));
     if (sm && sb) sb.hidden = !DW.sumOpen.has(it.id) && !sumCut;
     cs.forEach((c, i) => { $(".cs-more", c).hidden = !long[i]; }); }
-  const jumpEl = first && DW.jumpT ? [...sc.querySelectorAll(".cs-card[data-t]")].find(x => Date.parse(x.dataset.t) >= DW.jumpT) : null;   // t-home-newreplies
+  const jumpEl = first && DW.jumpT && !it.slim ? [...sc.querySelectorAll(".cs-card[data-t]")].find(x => Date.parse(x.dataset.t) >= DW.jumpT) : null;   // t-home-newreplies
   if (jumpEl) { DW.pin = false; DW.jumpT = 0; DW.hitT = jumpEl.dataset.t; DW.hitAt = Date.now(); }
   // t-detail-jump-fix: the 新回复 mark is only a mark. It used to head the else-if chain below, so after a jump no re-render ever pinned,
   // followed new messages or kept the reading position again while the card stayed open. It now fades out (NR_HIT ms, poll-safe delay).
@@ -713,7 +772,7 @@ function renderDrawer(first, fill) {
   if (first && hitEl) sc.scrollTop = Math.max(0, hitEl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 24);   // opened from 新回复: start at the first unread reply
   else if (first || dwPinned()) { sc.scrollTop = sc.scrollHeight; dwPinWatch(sc); }   // t-detail-jump: open at the newest message (was: review cards at the current draft, others at the top)
   else if (wasEnd) { DW.pin = true; DW.pinUntil = Math.max(DW.pinUntil || 0, Date.now() + 1500); sc.scrollTop = sc.scrollHeight; dwPinWatch(sc); }   // t-detail-jump: already at the end → stay there while the re-rendered images settle
-  else { sc.scrollTop = keep; if (grew) DW.fresh = true; }
+  else { sc.scrollTop = DW.fromEnd != null ? sc.scrollHeight - DW.fromEnd : keep; if (grew && DW.fromEnd == null) DW.fresh = true; }
   jumpState(); drawTo();
   if (first) { clearTimeout(DW.tocT); const tid = it.id; DW.tocT = setTimeout(() => { if (UI.item === tid) tocBuild(); }, 0); } else tocBuild();   // t-ri1103-p4; t-perf-smooth F1: on open, in its own task
   askDup(dw, sc, it);   /* t-ri1113-a P2 */
@@ -721,16 +780,15 @@ function renderDrawer(first, fill) {
   const done = it.stage === "done";
   const acts = $(".dw-acts", dw);
   {   // D4: desktop now uses the phone's dock (same state logic, same two pills); before it always showed 批准 / 驳回 / 完成 with ornaments
-    // phone: the actions follow the state. review plan / deliverable = 驳回 + 批准; any other review, or not in review yet = a single 完成; done = stamp + 重开.
+    // phone: the actions follow the state. review plan / deliverable / task = 驳回 + 批准; any other review, or not in review yet = a single 完成; done = stamp + 重开.
     // data-act names are unchanged (the completion splash and the stamp key off them).
-    const zh = UI.lang !== "en", st = done ? "done" : it.stage === "review" && (it.kind === "plan" || it.kind === "deliverable") ? it.kind : "solo";
+    const zh = UI.lang !== "en", st = done ? "done" : it.stage === "review" && ["plan", "deliverable", "task"].includes(it.kind) ? (it.kind === "task" ? "deliverable" : it.kind) : "solo";   /* r-improve-1127 P2: a task in review reads 「待验收」 everywhere, so its dock is the deliverable's (驳回 / 稍后 / 验收) */
     acts.dataset.st = st;
     const rt = !done && routineOf(it);   // t-routine-close: a routine's card is never "done"; it is stopped / resumed instead
     if (rt) {   // t-routine-btn: one 暂停 / 开启 switch in place of 完成委托 (a routine is never "done"); running shows the next run
-      const nd = rt.next && new Date(rt.next), nx = !nd || isNaN(nd) ? "" : dayKey(nd) === dayKey(new Date()) ? `${zh ? "今天" : "today"} ${hm(rt.next)}` : dayKey(nd) === dayKey(new Date(Date.now() + 864e5)) ? `${zh ? "明天" : "tomorrow"} ${hm(rt.next)}` : when(rt.next);
       acts.dataset.st = rt.paused ? "rt-off" : "rt"; acts.innerHTML = rt.paused
       ? `<span class="rt-off"><i class="rt-dot"></i>${zh ? "暂停" : "Paused"}</span><button class="ab ok rt-sw" data-rt="resume" role="switch" aria-checked="false"><b>${zh ? "开启" : "Turn on"}</b></button>`
-      : `<span class="rt-on"><i class="rt-dot"></i>${rt.unknown || rt.ondemand ? (zh ? "开启中" : "On") : `${zh ? "开启中 · 下次 " : "On · next "}${esc(nx || "—")}`}</span><button class="ab no rt-sw" data-rt="pause" role="switch" aria-checked="true">${zh ? "暂停" : "Pause"}</button>`; }
+      : `<span class="rt-on"><i class="rt-dot"></i>${rt.unknown || (rt.ondemand && !rt.scheds) ? (zh ? "开启中" : "On") : `${zh ? "开启中 · 下次 " : "On · next "}${esc(nextL(rt.next))}`}</span><button class="ab no rt-sw" data-rt="pause" role="switch" aria-checked="true">${zh ? "暂停" : "Pause"}</button>`; }
     else acts.innerHTML = st === "done" ? `<button class="ab re" data-act="reopen"><span aria-hidden="true">↺</span>${t("reopen")}</button>${stampHTML(it)}`
       : closeBtn() + (st === "solo" ? snzBtn(it) + `<button class="ab ok solo${openAsks(it).length ? " has-ask" : ""}" data-act="done"${okAria(it, zh ? "完成委托" : "Mark done")}>${okDockIn(it, zh ? "完成委托" : "Mark done", "")}</button>`
       : `<button class="ab no" data-act="reject">${t("reject")}</button>${snzBtn(it)}<button class="ab ok${openAsks(it).length ? " has-ask" : ""}" data-act="approve"${okAria(it, okLabel(it))}>${okDockIn(it, okLabel(it), okShort(it))}</button>`);   // ri1103-P2: 稍后 between 驳回 and 验收
@@ -797,7 +855,7 @@ function snzLine() {
   const en = UI.lang === "en", f = L[0], back = f.snooze.wait === "reply" ? snzText(f) : (en ? `back ${snzText(f)}` : `${snzText(f)} 回来`);
   return `<button type="button" class="snz-line" data-snz-list>${SNZ_IC}<span>${en ? `${L.length} snoozed · ${esc(back)}` : `推迟了 ${L.length} 张 · ${esc(back)}`}</span><i aria-hidden="true">›</i></button>`;
 }
-const SNZ = { el: null, done: null, ret: null };
+const SNZ = { el: null, done: null, ret: null, key: false };   /* key: the last thing pressed was a key, not a finger or the mouse (r-improve-1217 P4) */
 /* t-ui-fix-r5 R5-03: keyboard — focus goes into the menu on open, ↑↓/Home/End move between items, Tab stays inside (the 自己选时间 form
    lives there too), Esc / closing returns focus to the trigger (found again by its data-* attribute if a poll rebuilt it) */
 const snzItems = pop => [...pop.querySelectorAll("button:not([disabled]), input:not([disabled])")].filter(b => b.offsetParent && !b.closest("[hidden]"));
@@ -814,7 +872,7 @@ function snzClose(ok) {
 function snzOpen(html, anchor, done, below) {   /* below: open under the anchor when it fits (t-ui-fix-r3 R3-11, 定时 ··· menu) */
   snzClose(false);
   const el = document.createElement("div"), sheet = MOBQ.matches || !anchor;
-  el.className = "snz-wrap" + (sheet ? " sheet" : "");
+  el.className = "snz-wrap" + (sheet ? " sheet" : "") + (SNZ.key ? "" : " snz-tap");
   el.innerHTML = `<div class="snz-pop" role="menu">${html}</div>`;
   document.body.appendChild(el); SNZ.el = el; SNZ.done = done || null;
   const pop = el.firstElementChild;
@@ -830,6 +888,7 @@ function snzOpen(html, anchor, done, below) {   /* below: open under the anchor 
   el.addEventListener("click", e => { if (e.target === el) snzClose(false); });
   if (anchor) { const at = [...anchor.attributes].find(a => a.name.startsWith("data-")); SNZ.ret = { el: anchor, sel: at ? (anchor.closest("#drawer") ? "#drawer " : "") + `[${at.name}${at.value ? `="${CSS.escape(at.value)}"` : ""}]` : "" }; }
   pop.addEventListener("keydown", e => {
+    el.classList.remove("snz-tap");
     const k = e.key; if (!["ArrowDown", "ArrowUp", "Home", "End", "Tab"].includes(k)) return;
     if (k !== "Tab" && e.target.matches("input")) return;
     const all = snzItems(pop), L = k === "Tab" ? all : all.filter(b => b.matches(".snz-o, .snz-x, [role=menuitem]")); if (!L.length) return;
@@ -844,7 +903,7 @@ function snzOpen(html, anchor, done, below) {   /* below: open under the anchor 
 function snzMenu(id, anchor, done) {
   const it = items().find(i => i.id === id); if (!it) return done && done(false);
   const en = UI.lang === "en", now = new Date(), nm = aname(agent(it.owner)), on = snoozed(it);
-  const opt = (p, a, b, extra) => `<button type="button" class="snz-o" data-snz-p="${p}" role="menuitem"><b>${a}</b><span>${b}</span>${extra || ""}</button>`;
+  const opt = (p, a, b, extra) => `<button type="button" class="snz-o${p === "reply" ? " snz-2l" : ""}" data-snz-p="${p}" role="menuitem"><b>${a}</b><span>${b}</span>${extra || ""}</button>`;
   const html = `<div class="snz-h"><b>${en ? "Later" : "稍后再看"}</b><small>${on ? (en ? `Snoozed · ${esc(snzText(it))}` : `已推迟 · ${esc(snzText(it))}`) : (en ? "Off your list until then; it comes back by itself" : "先从等你拍板拿掉，到时候自己回来")}</small></div>
     ${now.getHours() * 60 + now.getMinutes() < 19 * 60 + 30 ? opt("tonight", en ? "Tonight" : "今晚", "20:00") : ""}
     ${opt("morning", en ? (now.getHours() < 5 ? "This morning" : "Tomorrow morning") : (now.getHours() < 5 ? "早上" : "明早"), "09:00")}
@@ -882,6 +941,12 @@ function snzListMenu(anchor) {
 }
 // ===== t-routine-close: routine cards (config.routines -> meta.routines[].item). Before the server restart meta.routines is missing:
 // then an ongoing "r-*" card with no parent is treated as a routine with an unknown schedule, and the buttons say a restart is needed.
+/* r-improve-1213 P5: a standing card can have its own entries on the 定时 page: how many run and when the next one is */
+const schedsOf = id => (ST.schedules || []).filter(s => s && s.enabled && !s.deleted && !s.routine && s.next && s.task && s.task.item === id).sort((a, b) => new Date(a.next) - new Date(b.next));
+const schedNext = id => { const l = schedsOf(id); return l.length ? { next: l[0].next, scheds: l.length } : {}; };
+const schedsHeld = id => (ST.schedules || []).filter(s => s && !s.deleted && s.paused && s.paused.with === id);   /* stopped together with the card */
+const nextL = iso => { const d = iso && new Date(iso), en = UI.lang === "en"; if (!d || isNaN(d)) return "—"; const k = dayKey(d);
+  return k === dayKey(new Date()) ? `${en ? "today" : "今天"} ${hm(iso)}` : k === dayKey(new Date(Date.now() + 864e5)) ? `${en ? "tomorrow" : "明天"} ${hm(iso)}` : when(iso); };
 function routineOf(it) {
   if (!it) return null;
   const rs = ST.meta && ST.meta.routines;
@@ -889,13 +954,19 @@ function routineOf(it) {
   if (own) return own;
   /* t-routine-detect: an ongoing card in doing that is not a child card is a standing card too (按需常驻: no server timer, the manager runs it, e.g. t-oss-sync).
      id null = never send its id as a config routine; pause / resume go by item (server.py keeps it.paused). Before t-routine-detect only r-* without meta.routines counted. */
-  if (it.category === "ongoing" && it.stage === "doing" && !parentOf(it)) return { id: null, item: it.id, ondemand: true, paused: (it.paused && it.paused.at) || null };
+  if (it.category === "ongoing" && it.stage === "doing" && !parentOf(it)) return { id: null, item: it.id, ondemand: true, paused: (it.paused && it.paused.at) || null, ...schedNext(it.id) };
   if (Array.isArray(rs)) return null;
   return it.category === "ongoing" && /^r-/.test(it.id) && !parentOf(it) ? { id: it.id.slice(2), item: it.id, unknown: true } : null;
 }
 function rtLine(it) {
   const r = routineOf(it); if (!r) return "";
   const en = UI.lang === "en";
+  const many = r.scheds > 1 ? (en ? ` · ${r.scheds} schedules` : ` · 共 ${r.scheds} 个定时`) : "";
+  if (r.ondemand && r.scheds) return r.paused
+    ? `<div class="dw-rt off"><b>${en ? "Paused" : "暂停"}</b><span>${en ? `since ${when(r.paused)} · its schedule still runs, next ${esc(nextL(r.next))}` : `${when(r.paused)} 暂停的 · 定时还在跑，下次 ${esc(nextL(r.next))}`}${many}</span></div>`
+    : `<div class="dw-rt"><b>${en ? "Scheduled" : "定时常驻"}</b><span>${en ? "next" : "下次"} ${esc(nextL(r.next))}${many}</span></div>`;
+  const held = r.ondemand && r.paused ? schedsHeld(it.id).length : 0;
+  if (held) return `<div class="dw-rt off"><b>${en ? "Paused" : "暂停"}</b><span>${en ? `since ${when(r.paused)} · its ${held > 1 ? held + " schedules are" : "schedule is"} off too` : `${when(r.paused)} 暂停的 · ${held} 个定时也停了`}</span></div>`;
   if (r.ondemand) return r.paused   /* t-routine-detect */
     ? `<div class="dw-rt off"><b>${en ? "Paused" : "暂停"}</b><span>${en ? `since ${when(r.paused)} · the manager skips this card` : `${when(r.paused)} 暂停的 · 管家不再做这张卡`}</span></div>`
     : `<div class="dw-rt"><b>${en ? "On demand" : "按需常驻"}</b><span>${en ? "No fixed time · runs when the manager starts it" : "没有固定时间 · 管家说开工才跑"}</span></div>`;
@@ -910,7 +981,9 @@ async function rtToggle(it, r, pause) {
   const zh = UI.lang !== "en";
   if (r.unknown) return toast(zh ? "这个按钮要等看板重启后才能用" : "Needs a dashboard restart first", true);
   if (r.ondemand) {   /* t-routine-detect: by item only, never a made-up routine id */
-    if (pause && !(await UI.confirm(zh ? { title: `暂停常驻「${it.title}」？`, text: "暂停以后管家不再做这张卡，随时可以再开启。", ok: "暂停" } : { title: `Pause "${it.title}"?`, text: "The manager skips it until you turn it back on.", ok: "Pause" }))) return;
+    const own = schedsOf(it.id), names = own.map(s => s.title || s.id);   /* r-improve-1213 P5: say which schedules stop with it */
+    const tx = !own.length ? "" : zh ? `它的 ${own.length} 个定时也一起停：${names.join("、")}。再开启时会一起恢复。` : `Its ${own.length > 1 ? own.length + " schedules stop" : "schedule stops"} too: ${names.join(", ")}. Turning it back on restores ${own.length > 1 ? "them" : "it"}.`;
+    if (pause && !(await UI.confirm(zh ? { title: `暂停常驻「${it.title}」？`, text: "暂停以后管家不再做这张卡，随时可以再开启。" + tx, ok: "暂停" } : { title: `Pause "${it.title}"?`, text: "The manager skips it until you turn it back on. " + tx, ok: "Pause" }))) return;
     api(pause ? "routine_pause" : "routine_resume", { item: it.id })
       .then(() => toast(pause ? (zh ? "已暂停 · 管家不再做这张卡" : "Paused") : (zh ? "已开启" : "Turned on")))
       .catch(e => { if (/no routine/.test(String(e && e.message))) toast(zh ? "这个按钮要等看板重启后才能用" : "Needs a dashboard restart first", true); });
@@ -980,6 +1053,7 @@ function wireDrawer() {
     if (e.target.closest("[data-an-tray]")) { const tr = e.target.closest(".an-tray"); tr.classList.toggle("open"); annPaint(); }
   });
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-snz-list]"); if (b) { e.preventDefault(); snzListMenu(b); } });
+  addEventListener("keydown", () => { SNZ.key = true; }, true); addEventListener("pointerdown", () => { SNZ.key = false; }, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && SNZ.el) { e.stopPropagation(); snzClose(false); } }, true);
   $("#drawer").addEventListener("click", e => { const b = e.target.closest("[data-snz-btn]"); if (b) snzMenu(UI.item, b); });
   $("#drawer").addEventListener("click", e => {
@@ -1024,6 +1098,7 @@ function wireDrawer() {
     if (e.target.closest("[data-vd-toggle]")) { if (DW.vd) DW.vd.open = !DW.vd.open; renderDrawer(); return; }   // t-imp-p2
     if (e.target.closest("[data-uin-asks]")) { const id = UI.item; DW.askOpen.has(id) ? DW.askOpen.delete(id) : DW.askOpen.add(id); renderDrawer(); return; }   // t-ui-next 1
     if (e.target.closest("[data-uin-sum]")) { const id = UI.item; DW.sumOpen.has(id) ? DW.sumOpen.delete(id) : DW.sumOpen.add(id); renderDrawer(); return; }   // t-ui-next 4
+    const ob = e.target.closest("[data-dw-older]"); if (ob) return dwMore(ob);   /* r-improve-1203 P1 */
     const fo = e.target.closest("[data-fold]");
     if (fo) { const k = fo.dataset.fold, key = k === "cur" ? "x" + k : k; DW.open.has(key) ? DW.open.delete(key) : DW.open.add(key); renderDrawer(); return; }
     const jp = e.target.closest("[data-jump]");
@@ -1041,8 +1116,9 @@ function wireDrawer() {
     drawerAct(k, a, false);
   });
   document.addEventListener("keydown", e => {
+    if (e.isComposing || e.keyCode === 229) return;   /* r-improve-1218 P2: the IME is composing (pinyin): this Esc only drops the candidates, it must not close the dialog / card being typed in */
     if (e.key === "Escape") { if (!$("#modal").hidden) closeModal(); else if (document.body.classList.contains("chat-pop")) chatPop(false); else if (MB.open) closeMailbox(); else if (UI.item) closeItem(); }
   });
 }
 
-export { drawerAtt, DW, PHONE, deskFit, NR_HIT, nearEnd, dwPinned, dwPinEnd, dwPinWatch, dwStack, dwNavDir, navItem, backItem, parentOf, childrenOf, VT, VT_ON, vtOK, vtSeen, vtRun, openItem, openItemNow, curItem, drawTo, jumpState, TOC, tocOff, tocMode, tocBuild, tocSync, tocGo, seekRange, seekItem, seekChat, streamOf, topFiles, vdBlock, entryHTML, EV_VERB, EV_VERB_EN, evText, scrim, DW_MIN, DW_KEY, dwMax, dwApply, dwSaved, dwSave, dwGrip, slideIn, closeItem, closeItemNow, dwChev, dwPill, ANN, annList, annSave, annSquash, annWrap, annClear, annSelInDraft, annPop, annShow, annHide, annEdit, annMark, annPaint, skDraft, DW_SKIP, dwSig, askDup, renderDrawer, SNZ_IC, snzWhen, snzText, snzCan, snzBtn, snzSort, snzLine, SNZ, snzItems, snzRet, snzClose, snzOpen, snzMenu, snzListMenu, routineOf, rtLine, rtToggle, closedAt, stampHTML, drawerAct, wireDrawer };
+export { drawerAtt, DW, PHONE, deskFit, NR_HIT, nearEnd, dwPinned, dwPinEnd, dwPinWatch, dwStack, dwNavDir, navItem, backItem, parentOf, childrenOf, VT, VT_ON, vtOK, vtSeen, vtRun, openItem, openItemNow, curItem, drawTo, jumpState, TOC, tocOff, tocMode, tocBuild, tocSync, tocGo, seekRange, seekItem, seekChat, streamOf, topFiles, vdBlock, entryHTML, EV_VERB, EV_VERB_EN, evText, scrim, DW_MIN, DW_KEY, dwMax, dwApply, dwSaved, dwSave, dwGrip, slideIn, closeItem, closeItemNow, dwChev, dwPill, ANN, annList, annSave, annSquash, annWrap, annClear, annSelInDraft, annPop, annShow, annHide, annEdit, annMark, annPaint, skDraft, dwTeam, dwWin, dwMore, dwSig, askDup, renderDrawer, SNZ_IC, snzWhen, snzText, snzCan, snzBtn, snzSort, snzLine, SNZ, snzItems, snzRet, snzClose, snzOpen, snzMenu, snzListMenu, routineOf, rtLine, rtToggle, closedAt, stampHTML, drawerAct, wireDrawer };

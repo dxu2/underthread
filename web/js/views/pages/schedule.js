@@ -11,6 +11,7 @@ import { ST, UI, grpOf, items } from "../../core/store.js";
 import { agent, aname, av, ringOnce } from "../../core/av.js";
 import { api, toast, utEmpty } from "../../core/ui.js";
 import { childrenOf, parentOf, snzClose, snzOpen } from "../drawer.js";
+import { rdaCommit } from "../mail.js";
 import { pageHead } from "./common.js";
 import { renderPage } from "./index.js";
 import { catPage, doneOpen, stageGroups } from "./quests.js";
@@ -260,6 +261,7 @@ function schUndoBar() {
 function schUndoHide() { const u = document.getElementById("sc-undo"); if (u && !u.hidden) { u.classList.remove("on"); clearTimeout(u._h); u._h = setTimeout(() => { u.hidden = true; }, 260); } }
 function schDelStart(s) {
   if (SCH.pend) schDelCommit();
+  rdaCommit();
   const zh = schZh(), row = document.querySelector(`.sc-row[data-sc="${CSS.escape(s.id)}"]`);
   SCH.pend = s.id;
   const go = () => { SCH.hold.add(s.id); if (UI.page === "ongoing") renderPage(); };

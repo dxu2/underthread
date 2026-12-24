@@ -256,10 +256,10 @@ function strip() {
   const r = $("#right"), msgs = r && $(".ch-msgs", r); if (!msgs) return;
   let wrap = $(".m-stripwrap", r);
   if (!wrap) { wrap = document.createElement("div"); wrap.className = "m-stripwrap"; r.insertBefore(wrap, msgs); wrap.addEventListener("click", e => { const c = e.target.closest("[data-open]"); if (c) App.openItem(c.dataset.open); }); }
-  const list = App.items().filter(i => App.onYouCard ? App.onYouCard(i) : i.stage === "review" && !(App.busy && App.busy(i))).sort(App.byAct);   // t-doing-first, t-home-newreplies
+  const list = App.items().filter(i => App.onYouCard ? App.onYouCard(i) : i.stage === "review" && !(App.busy && App.busy(i))).sort(App.urgFirst(App.byAct));   // t-doing-first, t-home-newreplies
   const html = `<div class="m-strip-h"><span>${en() ? "WAITING ON YOU" : "等你拍板"}</span><b>${list.length}</b></div><div class="m-strip">` + (list.length ? list.map(it => {
-    const a = App.agent(it.owner), kind = it.kind === "task" ? "deliverable" : it.kind;
-    return `<button class="m-chip" data-open="${esc(it.id)}"><span class="tag ${kind}"><span class="gl" aria-hidden="true">◆</span>${App.t(kind)}</span><div class="t">${window.Onboard ? Onboard.exT(it) : esc(it.title)}</div><div class="m">${App.av(a, "sm")}${esc(App.aname(a))} · ${App.t(it.category)} · ${App.whenH(it.activity)}</div></button>`;
+    const a = App.agent(it.owner), kind = App.onYouKind(it) || "deliverable";
+    return `<button class="m-chip" data-open="${esc(it.id)}"><span class="tag ${kind}"><span class="gl" aria-hidden="true">◆</span>${esc(App.t(kind))}</span><div class="t">${window.Onboard ? Onboard.exT(it) : esc(it.title)}</div><div class="m">${App.av(a, "sm")}${esc(App.aname(a))} · ${App.catTag(it)} · ${App.whenH(it.activity)}</div></button>`;
   }).join("") : `<div class="m-chip none">${App.t("empty_review")}</div>`) + `</div>`;
   if (wrap._html !== html) { wrap.innerHTML = html; wrap._html = html; }
 }

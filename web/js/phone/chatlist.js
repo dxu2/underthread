@@ -113,13 +113,13 @@ let ret = null;   // { tab, page, el }
 function retFrom() {
   const tab = document.body.dataset.mtab;
   if (!tab || tab === "chat" || !oofOK()) return null;
-  const dw = $("#drawer"), el = tab === "page" && dw && !dw.hidden ? dw : tab === "menu" ? $("#left") : tab === "page" ? $("#main") : null;
+  const dw = $("#drawer"), el = (tab === "page" || tab === "menu") && dw && !dw.hidden ? dw : tab === "menu" ? $("#left") : tab === "page" ? $("#main") : null;
   return el ? { tab, page: App.UI.page, el, search: document.body.classList.contains("msearch") } : null;
 }
 function retSet(from) {
   if (ret && ret.el) { ret.el.style.translate = ""; }
   ret = from || null;
-  if (ret) document.body.dataset.ret = ret.tab === "menu" ? "left" : "main"; else delete document.body.dataset.ret;
+  if (ret) document.body.dataset.ret = ret.tab === "menu" && ret.el.id !== "drawer" ? "left" : "main";   /* r-improve-1127 P1: a card opened over 更多 is in #main */ else delete document.body.dataset.ret;
 }
 function retGo() {   // land on the origin: one synchronous swap (no paint in between), the origin was never unmounted so nothing re-animates
   const o = ret; retSet(null);
@@ -275,7 +275,7 @@ function wirePhChatList() {
       const from = retFrom(); setTab("chat"); openConv(dm, from);
       return;
     }
-    if (page) setTab("page", page);
+    if (page) { if (App.UI.page === page) App.go(page); setTab("page", page); }   /* r-improve-1218 P4: go() also closes an open card and starts the page at its top */
     if (item) {
       if (document.body.dataset.mtab === "chat") setTab(...HOME[mv]);   // the drawer lives in #main, which the chat screen covers
       App.openItem(item);

@@ -12,7 +12,7 @@ import { orn } from "../../core/ui.js";
 import { routineOf } from "../drawer.js";
 import { STU, stuName, stuTabs } from "../left.js";
 import { mailPv, nrDot, sansName, sumPv } from "../mail.js";
-import { askRow, askWait, askWaitL, awaitsUser, cardImg, waitTag } from "./review.js";
+import { askRow, cardImg, catTag, onYouKind, waitTag } from "./review.js";
 import { wkAttr, wkFx, wkTag, workersOf } from "../../app.js";
 function inkEb(right) { const d = new Date(), en = UI.lang === "en";
   const day = en ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", weekday: "short" }) : `${d.getMonth() + 1}月${d.getDate()}日 · 周${"日一二三四五六"[d.getDay()]}`;
@@ -27,7 +27,7 @@ function pageHead(k, extra = "") {
 /* t-card-fn-fix: restored from app.js.bak-hstrim1; t-home-style-trim dropped it, but stageGroups / catPage / the board still draw .card with it */
 function card(it, o) {   /* o.noCat (r-improve-1116 P3): on that category's own page the footer drops the category word; map(card) passes an index here, which has no .noCat */
   const a = agent(it.owner), ws = workersOf(it.id);
-  const kind = it.stage === "review" || awaitsUser(it) ? (it.kind === "task" ? "deliverable" : it.kind) : null;
+  const kind = onYouKind(it);   /* r-improve-1130 P1 */
   /* t-web-quest-cards: o.cover (lane pages) puts the card's picture on top, same pick and same fallback as the phone review card (review.js):
      thumb first, the full file if the thumb fails, no picture -> no cover. Not drawn on a phone (no hidden 780px thumbs per list card); quest-cards.css also hides it there.
      t-web-quest-cards-p2: the picture stays hidden until qcCvChk (below) has looked at the part the cover shows; a near-blank one (a white page with one needle)
@@ -35,11 +35,11 @@ function card(it, o) {   /* o.noCat (r-improve-1116 P3): on that category's own 
   const desk = o && o.cover && !MOBQ.matches, img0 = desk && cardImg(it), img = img0 && QC_CV.get(img0) !== "blank" ? img0 : null, u = img && "/" + img.split("/").map(encodeURIComponent).join("/");
   const cv = img ? `<div class="qc-cv"><img${QC_CV.get(img) === "ok" ? ` class="ok"` : ""} data-qcp="${esc(img)}" src="/api/thumb?p=${encodeURIComponent(img)}&w=780" alt="" loading="lazy" onload="qcCvChk(this)" data-fb="${esc(u)}" onerror="imgFb(this,'cv')"></div>` : "";
   return `<div class="card${ws.length ? " wk-on" : ""}${img ? " has-cv" : ""}" data-item="${esc(it.id)}"${wkAttr(ws)}>${wkFx(ws)}${cv}
-    <div class="meta">${kind ? `<span class="tag ${kind}"><span class="gl" aria-hidden="true">◆</span>${t(kind)}</span>${waitTag(it, desk)}` : askWait(it) ? `<span class="tag question"><span class="gl" aria-hidden="true">◆</span>${askWaitL()}</span>` : `<span class="tag">${stateTag(it)}</span>`}
-      ${o && o.noCat ? "" : `<span>${t(it.category)}${it.category === "urgent" ? " ⚑" : ""}</span>`}
+    <div class="meta">${kind ? `<span class="tag ${kind}"><span class="gl" aria-hidden="true">◆</span>${esc(t(kind))}</span>${waitTag(it, desk)}` : `<span class="tag">${stateTag(it)}</span>`}
+      ${o && o.noCat ? "" : `<span>${catTag(it)}</span>`}
       ${cardDt(it)}
       <span>${(it.platforms || []).map(p => `<span class="tag pf">${esc(PLAT[p] || p)}</span>`).join(" ")}</span></div>
-    <div class="body"><h3>${nrDot(it.id)}${(tt => window.Onboard ? Onboard.exT({ ...it, title: tt }) : esc(tt))(sansName(it.title, it.owner && aname(agent(it.owner))))}</h3><p>${esc(sumPv(it.summary || ""))}</p>${wkTag(ws)}${askRow(it, false, desk)}</div>
+    <div class="body"><h3>${nrDot(it.id)}${(tt => window.Onboard ? Onboard.exT({ ...it, title: tt }) : esc(tt))(sansName(it.title, it.owner && aname(agent(it.owner))))}</h3><p>${esc(sumPv(it.summary || ""))}</p>${wkTag(ws)}${askRow(it, false, desk || MOBQ.matches)}</div>
     <div class="owner">${av(a, "sm", it.id)}<span>${esc(aname(a))}</span></div>
     <div class="acts"><button data-arch="${esc(it.id)}">${t("archive")}</button>${it.stage !== "done" && !routineOf(it) ? `<button data-quickdone="${esc(it.id)}">${t("complete")}</button>` : ""}</div></div>`;
 }

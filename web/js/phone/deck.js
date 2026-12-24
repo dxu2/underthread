@@ -7,15 +7,15 @@
 import { $, deckIdx, dragging, en, mq, setDeckIdx, setDragging } from "../mobile.js";
 function deck() {
   const body = $("#pagebody"); if (!body || dragging) return;
-  const list = App.items().filter(i => App.onYouCard ? App.onYouCard(i) : i.stage === "review" && !(App.busy && App.busy(i))).sort(App.byAct);   // t-doing-first, t-home-newreplies
+  const list = App.items().filter(i => App.onYouCard ? App.onYouCard(i) : i.stage === "review" && !(App.busy && App.busy(i))).sort(App.urgFirst(App.byAct));   // t-doing-first, t-home-newreplies
   const head = `<div class="ph"><h1>${App.t("review")}</h1>${en() ? "" : '<div class="en">PENDING REVIEW</div>'}</div>`;
   if (!list.length) { body.innerHTML = head + `<div class="empty">${App.t("empty_review")}</div>`; return; }
   setDeckIdx(((deckIdx % list.length) + list.length) % list.length);
   const order = [0, 1, 2].map(k => list[(deckIdx + k) % list.length]).filter((x, i, a) => a.indexOf(x) === i);
   const card = (it, cls) => {
-    const a = App.agent(it.owner), kind = it.kind === "task" ? "deliverable" : it.kind;
+    const a = App.agent(it.owner), kind = App.onYouKind(it) || "deliverable";
     return `<div class="dk-card ${cls}" data-id="${esc(it.id)}">
-      <div class="dk-meta"><span class="tag ${kind}"><span class="gl" aria-hidden="true">◆</span>${App.t(kind)}</span><span>${App.t(it.category)}</span><span class="dim">${App.whenH(it.activity)}</span>${(it.platforms || []).map(p => `<span class="tag pf">${esc(App.PLAT[p] || p)}</span>`).join("")}</div>
+      <div class="dk-meta"><span class="tag ${kind}"><span class="gl" aria-hidden="true">◆</span>${esc(App.t(kind))}</span>${App.waitTag(it)}<span>${App.catTag(it)}</span><span class="dim">${App.whenH(it.activity)}</span>${(it.platforms || []).map(p => `<span class="tag pf">${esc(App.PLAT[p] || p)}</span>`).join("")}</div>
       <h3>${window.Onboard ? Onboard.exT(it) : esc(it.title)}</h3><p class="dk-sum">${esc(it.summary || "")}</p>
       <div class="dk-draft md">${it.draft ? md(it.draft) : `<p class="dim">${en() ? "No draft yet." : "还没有草稿。"}</p>`}</div>
       <div class="dk-who">${App.av(a, "sm")}${esc(App.aname(a))} · ${esc(App.atitle(a))}${App.askLeft(it) ? `<b class="ok-ask">${App.askLeft(it)}</b>` : ""}</div>

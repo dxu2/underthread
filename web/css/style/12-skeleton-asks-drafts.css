@@ -103,7 +103,21 @@
   color: var(--warn); background: rgba(var(--warn-rgb), .14); border: 1px solid rgba(var(--warn-rgb), .42); vertical-align: 1px; }
 
 /* t-chat-table: a table's first column (labels such as 机型 / 芯片) never breaks one character per line; wide tables scroll inside .tbl */
-.md table th:first-child, .md table td:first-child { white-space: nowrap; }
+/* r-improve-1203 P3: ... unless it holds sentences or paths (c-w, md.js: longest cell over 16 CJK characters): then it wraps, at about 30% */
+.md table th:first-child:not(.c-w), .md table td:first-child:not(.c-w) { white-space: nowrap; }
+.md table th.c-w, .md table td.c-w { width: 30%; min-width: 7em; white-space: normal; overflow-wrap: anywhere; }
+.md table:not(:has(.c-l, .c-m)) :is(th, td).c-w { width: auto; }   /* only short columns beside it (amounts, ✓): they keep their width, the text gets the rest */
+/* r-improve-1220 P1: phone, 3+ columns that still do not fit: one block per row, the column names as labels (md.js tblFit puts .tbl-rows on) */
+.md .tbl.tbl-rows table, .md .tbl.tbl-rows tbody { display: block; width: 100%; }
+.md .tbl.tbl-rows thead { display: none; }
+.md .tbl.tbl-rows tr { display: block; padding: 8px 0; border-bottom: 1px dashed var(--line2); }
+.md .tbl.tbl-rows tr:first-child { border-top: 1px dashed var(--line2); }
+.md .tbl.tbl-rows td { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); gap: 10px; align-items: baseline; width: auto; min-width: 0; padding: 2px 0; border: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.md .tbl.tbl-rows td::before { content: attr(data-l); color: var(--dim); font-size: var(--fs-12); font-weight: 400; line-height: 1.4; }
+.md .tbl.tbl-rows tbody tr td:first-child { font-weight: 600; white-space: normal; }
+.md .tbl.tbl-rows { overflow-x: hidden; }   /* nothing to scroll; the blank half of a hanging 「）」 may stick out a few px */
+.md .tbl.tbl-rows td:empty { display: none; }
+.md .tbl.tbl-rows td > .c-v { min-width: 0; }
 /* t-ui-fix-r7 R7-01: .md's overflow-wrap:anywhere made every cell's min-content ~1 character, so auto layout crushed the middle columns
    (P/1, 手/机/素/材, rows 1000+ px tall). Cells break only at word boundaries; md.js gives each column a floor from its longest cell. */
 .md th, .md td { overflow-wrap: break-word; }

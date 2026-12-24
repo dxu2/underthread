@@ -39,6 +39,7 @@ function libCollect() {
     const t0 = subs.length ? subs[0] : Date.parse(it.created) || 0, t1 = subs.length ? subs[subs.length - 1] : Date.parse(it.updated) || t0;
     for (const p of it.attachments || []) add(p, it, it.owner, t0);
     for (const p of it.draft_attachments || []) add(p, it, it.owner, t1);
+    for (const [p, who, at] of it.tf || []) add(p, it, who || it.owner, Date.parse(at) || t0);   /* r-improve-1203 P4: files on the lines a poll leaves out */
     for (const x of it.thread || []) for (const p of x.attachments || []) add(p, it, x.who || it.owner, Date.parse(x.t) || t0);
   }
   LIB.list = [...m.values()].sort((a, b) => b.ms - a.ms || a.p.localeCompare(b.p)); LIB.rev = REV; LIB.av = ARCH.v;

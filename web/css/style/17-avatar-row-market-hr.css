@@ -34,21 +34,23 @@
 .sc-finrow { margin-top: 26px; }
 .sc-hint { margin: 22px 0 8px; font-size: var(--fs-12); color: var(--dim); max-width: 860px; }
 .snz-o.sc-del b { color: var(--warn); }
-#sc-undo { position: fixed; left: 50%; bottom: 24px; z-index: 61; display: flex; align-items: center; gap: 12px; width: min(420px, calc(100vw - 32px)); min-height: 50px; padding: 0 6px 0 18px;
+:is(#sc-undo, #rda-undo) { position: fixed; left: 50%; bottom: 24px; z-index: 61; display: flex; align-items: center; gap: 12px; width: min(420px, calc(100vw - 32px)); min-height: 50px; padding: 0 6px 0 18px;
   border-radius: 25px; overflow: hidden; background: var(--solid); color: var(--ink); box-shadow: 0 0 0 1px var(--line2), var(--shadow);
   opacity: 0; transform: translate(-50%, 12px) scale(.96); transition: opacity var(--m-quick, 180ms) ease-out, transform .26s var(--ease); pointer-events: none; }
-#sc-undo.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#sc-undo[hidden] { display: none; }
-#sc-undo .rv-u-tx { flex: 1; min-width: 0; font-size: var(--fs-14); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#sc-undo .rv-u-tx b { color: var(--ink); font-weight: 600; margin-right: 8px; }
-#sc-undo button { flex: none; height: 38px; padding: 0 18px; border: 0; border-radius: 19px; background: var(--accent); color: var(--accent-ink, #fff); font-size: var(--fs-14); font-weight: 600; cursor: pointer;
+:is(#sc-undo, #rda-undo).on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+:is(#sc-undo, #rda-undo)[hidden] { display: none; }
+:is(#sc-undo, #rda-undo) .rv-u-tx { flex: 1; min-width: 0; font-size: var(--fs-14); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#sc-undo, #rda-undo) .rv-u-tx b { color: var(--ink); font-weight: 600; margin-right: 8px; }
+:is(#sc-undo, #rda-undo) button { flex: none; height: 38px; padding: 0 18px; border: 0; border-radius: 19px; background: var(--accent); color: var(--accent-ink, #fff); font-size: var(--fs-14); font-weight: 600; cursor: pointer;
   -webkit-tap-highlight-color: transparent; transition: transform .22s var(--ease), filter .2s var(--ease); }
-#sc-undo button:hover { filter: brightness(1.06); }
-#sc-undo button:active { transform: scale(.94); transition-duration: 90ms; }
-#sc-undo .rv-u-bar { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; transform-origin: 0 50%; }
-#sc-undo.on .rv-u-bar { animation: sc-hold var(--hold, 5000ms) linear forwards; }
+:is(#sc-undo, #rda-undo) button:hover { filter: brightness(1.06); }
+:is(#sc-undo, #rda-undo) button:active { transform: scale(.94); transition-duration: 90ms; }
+:is(#sc-undo, #rda-undo) .rv-u-bar { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 1px; background: var(--ink); opacity: .28; transform-origin: 0 50%; }
+:is(#sc-undo, #rda-undo).on .rv-u-bar { animation: sc-hold var(--hold, 5000ms) linear forwards; }
+#rda-undo { z-index: 82; }   /* r-improve-1209 P1: 全部已读 is also tapped inside the mailbox (45, on the phone 70) */
+@media (prefers-reduced-motion: reduce) { #rda-undo.on .rv-u-bar { animation: none; } }
 @keyframes sc-hold { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) { .sc-more, .sc-row.sc-out, #sc-undo, #sc-undo button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sc-more, .sc-row.sc-out, :is(#sc-undo, #rda-undo), :is(#sc-undo, #rda-undo) button { transition: none; } }
 
 /* ===== t-hm-build: 招聘市场 (web/market.js). Layout A grid; --t = the picked personality tint (from template.json, data not theme). ===== */
 .mk-sub { margin: -4px 0 14px; font-size: var(--fs-13); color: var(--dim); }

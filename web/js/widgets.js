@@ -110,7 +110,7 @@
   function data() {
     const app = A(), its = app.items(), ST = app.ST;
     const agents = Object.values(ST.agents || {}).filter(a => a.enabled !== false);
-    const waiting = its.filter(i => app.onYouCard(i) || (app.onYou(i) && app.awaitsUser(i))).sort((a, b) => ms(b.activity || b.updated) - ms(a.activity || a.updated));   // t-waiting-sort (user 11-10): latest response first, same as the phone list (App.byAct)
+    const waiting = its.filter(i => app.onYouCard(i) || (app.onYou(i) && app.awaitsUser(i))).sort(app.urgFirst((a, b) => ms(b.activity || b.updated) - ms(a.activity || a.updated)));   // t-waiting-sort: latest response first, same as the phone list (App.byAct); r-improve-1217 P1: urgent cards before them
     const busy = agents.map(a => ({ a, it: app.liveItem(a), since: a.since || a.last_seen })).filter(x => x.a.status === "working" && x.it)
       .sort((x, y) => ms(y.since) - ms(x.since));   // newest start takes the big slot
     const nr = app.newReplies(), today = new Date().toDateString();
@@ -146,8 +146,7 @@
   const eb = (k, n, dot) => `<div class="wg-eb">${dot ? '<span class="wg-dot"></span>' : ""}<b>${nm(k)}</b>${n != null ? wnb(n) : ""}${bplKnot(k)}</div>${sub(k)}`;
   /* t-ri1114-a P3: open asks outrank the card kind (a plan card with unanswered asks read as a grey 「方案」) */
   const askN = i => i.stage !== "review" ? A().openAsks(i).length : 0;
-  const isQ = i => i.kind === "question" || askN(i) > 0;
-  const kindL = i => isQ(i) ? (en() ? "Question" : "问题") : i.kind === "plan" ? (en() ? "Plan" : "方案") : (en() ? "Review" : "待验收");
+  const kindL = i => esc(A().t(A().onYouKind(i) || "deliverable"));   /* r-improve-1130 P1: one rule for every list (App.onYouKind) */
   const rowsFit = (s, big, small) => s === "l" ? big : small;
   // t-home-motion: a medium widget holds two rows and nothing else. Two or fewer: both rows, no footer (each row already says how long);
   // more: one row + 「还有 N 件 ›」 (the footer used to be clipped by ~21px under two rows)
@@ -164,7 +163,7 @@
         return eb("review", null, true) + `<div class="wg-big">${D.waiting.length}</div><div class="wg-sub">${en() ? "oldest waiting" : "最久等了"} ${waitAgo(o)}</div><div class="wg-more clamp2" data-item="${esc(o.id)}">${esc(o.title)}</div>`; }
       const W2 = s === "w", L = D.waiting, { n, foot } = W2 ? { n: L.length > 4 ? 10 : 4, foot: true } : fitM(s, L.length, 5);   /* t-section-titles: full width = two columns of up to 4 rows */
       const row = i => { const a = A().agent(i.owner);
-        return `<div class="wg-row" data-item="${esc(i.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${A().nrDot ? A().nrDot(i.id) : ""}${window.Onboard ? Onboard.exT({ ...i, title: sn(i.title, a) }) : esc(sn(i.title, a))}<small>${esc(A().aname(a))} · ${en() ? "waiting" : "等了"} ${waitAgo(i)}${askN(i) ? (en() ? ` · ${askN(i)} question${askN(i) > 1 ? "s" : ""}` : ` · ${askN(i)} 个问题`) : ""}</small></div>${i.snoozed ? `<span class="wg-tg snz">${en() ? "Snoozed" : "推迟过"}</span>` : ""}<span class="wg-tg${i.kind === "plan" && !isQ(i) ? "" : " hot"}">${kindL(i)}</span></div>`; };
+        return `<div class="wg-row" data-item="${esc(i.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${A().nrDot ? A().nrDot(i.id) : ""}${window.Onboard ? Onboard.exT({ ...i, title: sn(i.title, a) }) : esc(sn(i.title, a))}<small>${i.category === "urgent" ? `<b class="ug-t">${en() ? "Urgent" : "紧急"} <span aria-hidden="true">⚑</span></b> · ` : ""}${esc(A().aname(a))} · ${en() ? "waiting" : "等了"} ${waitAgo(i)}${askN(i) ? (en() ? ` · ${askN(i)} question${askN(i) > 1 ? "s" : ""}` : ` · ${askN(i)} 个问题`) : ""}</small></div>${i.snoozed ? `<span class="wg-tg snz">${en() ? "Snoozed" : "推迟过"}</span>` : ""}<span class="wg-tg${A().onYouKind(i) === "plan" ? "" : " hot"}">${kindL(i)}</span></div>`; };
       /* t-ri1113-a P3: the same sweep question on 3+ cards is one group row (2 row slots, its buttons answer them all); 逐张看 lists them under it.
          A medium tile has no room for the buttons: the group is one compact row there and a click opens the board. */
       const E = A().askGroups ? A().askGroups(L) : L.map(it => ({ it }));
@@ -206,7 +205,7 @@
       const { n } = fitM(s, D.nr.length, 4);
       return eb("replies", D.nr.length) + D.nr.slice(0, n).map(g => { const m = g.ms[g.ms.length - 1], a = A().agent(m.agent);
         return `<div class="wg-row" data-item="${esc(g.it.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${esc(g.it.title)}<small>${esc(A().mailPv ? A().mailPv(m.text, a) : String(m.text || ""))}</small></div><time>${ago(m.t)}</time></div>`; }).join("") +
-        (D.nr.length > n ? `<div class="wg-more"><span data-go="mail">${en() ? `${D.nr.length - n} more cards ›` : `还有 ${D.nr.length - n} 张卡 · 去信箱 ›`}</span></div>` : "");
+        (D.nr.length > n ? `<div class="wg-more"><span data-go="mail" data-mbf="unread">${en() ? `${D.nr.length - n} more cards ›` : `还有 ${D.nr.length - n} 张卡 · 去信箱 ›`}</span></div>` : "");
     },
     today(s, D) {
       const L = D.shipped;

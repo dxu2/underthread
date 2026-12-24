@@ -1,0 +1,28 @@
+/* ===== t-improve-merge batch 3 (2026-12-23): the card detail on a phone (this file loads below 761px) ===== */
+/* r-improve-1216 P5: the header title gets two lines; the category select shrinks to its word (no arrow), a tap still opens the system picker */
+#drawer .dw-top .dw-lead { flex: 1 1 auto; min-width: 0; }
+#drawer .dw-lead.dw-ht-on .dw-ht { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; margin-right: 6px; }
+#drawer .dw-top .r { flex: none; }
+#drawer .dw-top .r select[data-f="category"], #drawer.dw-scrolled .dw-top .r select[data-f="category"] { width: 52px; padding: 0 2px; background: var(--glass-bg); text-align: center; text-align-last: center; text-overflow: ellipsis; }
+#drawer.dw-scrolled .dw-top .r select[data-f="category"] { background: var(--glass-lite); }
+#drawer .dw-top .r select[data-f="category"][data-v="urgent"] { width: 64px; }
+html[lang="en"] #drawer .dw-top .r select[data-f="category"] { width: 76px; font-size: var(--fs-11); }
+/* knit / leather draw the arrow with !important (texture-*.css): keep their surface, drop the arrow */
+html[data-texture^="knit"] #drawer .dw-top .r select[data-f="category"] { background-image: var(--kn-felt) !important; background-size: var(--kn-felt-size) !important; background-repeat: repeat !important; }
+html[data-texture^="leather"] #drawer .dw-top .r select[data-f="category"] { background-image: linear-gradient(180deg, var(--lt-hi), transparent 55%) !important; background-size: 100% 100% !important; }
+
+/* r-improve-1216 P2: a draft's header wraps: label left, 复制 right on the same line; with no label 复制 ends the first line */
+#drawer .cs-card.draftc > .cs-h > .sp { display: none; }
+#drawer .cs-card.draftc > .cs-h > [data-copy-v] { margin-left: auto; }
+/* the label keeps room for 复制 (inner padding) and 复制 takes no room of its own (negative margin = its width + the gap), so the two never part:
+   a short label stays on the first line, a long one moves down and takes 复制 along */
+#drawer .cs-card.draftc > .cs-h:has(> .dlabel) { --cp-w: 34px; } html[lang="en"] #drawer .cs-card.draftc > .cs-h:has(> .dlabel) { --cp-w: 40px; }
+#drawer .cs-card.draftc > .cs-h > .dlabel { flex: 1 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box; padding-right: calc(var(--cp-w) + 8px); }
+#drawer .cs-card.draftc > .cs-h > .dlabel ~ [data-copy-v] { flex: none; width: var(--cp-w); margin-left: calc(-1 * var(--cp-w) - 8px); padding-left: 0; padding-right: 0; text-align: right; }
+
+/* r-improve-1217 P2: two or more pictures / videos in one message: two equal columns; a tap still opens the whole picture. One stays as it was */
+#drawer .atts:has(> .lb-th ~ .lb-th) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; }
+#drawer .atts:has(> .lb-th ~ .lb-th) > :not(.lb-th) { grid-column: 1 / -1; justify-self: start; max-width: 100%; }
+#drawer .atts:has(> .lb-th ~ .lb-th) > .lb-th { display: block; height: 96px; min-width: 0; min-height: 0; overflow: hidden; }
+#drawer .atts:has(> .lb-th ~ .lb-th) > .lb-th > img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; box-sizing: border-box; }
+#drawer .atts:has(> .lb-th ~ .lb-th) > .lb-th:not(.lb-vid):has(> img[style*="none"]) { display: none; }   /* the file is gone: no empty tile, as before */

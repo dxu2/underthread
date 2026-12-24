@@ -4,16 +4,16 @@
 
 import { $, LS } from "../../core/util.js";
 import { agoH, dayKey, hm, rowLabel, t, when, whenH } from "../../core/i18n.js";
-import { ST, UI, byAct, items, onYou, onYouCard, poll, snoozed, waitMs, waitSince } from "../../core/store.js";
+import { ST, UI, busy, byAct, items, onYou, onYouCard, poll, snoozed, urgFirst, waitMs, waitSince } from "../../core/store.js";
 import { agent, agents, aname, av, avatarUrl } from "../../core/av.js";
 import { api, closeModal, openModal, postAct, toast } from "../../core/ui.js";
 import { DW, jumpState, openItem, renderDrawer } from "../drawer.js";
-import { mailPv, nrDot, sumPv } from "../mail.js";
-import { actRow } from "./common.js";
+import { mailPv, nrDot, rdaCommit, sumPv } from "../mail.js";
+import { MOBQ, actRow } from "./common.js";
 import { renderPage } from "./index.js";
 import { MGR_ON, dcDur, liveItem, mgrOnline, workersOf } from "../../app.js";
 function reviewRow(it, fresh) {
-  const a = agent(it.owner), th = (it.thread || []).filter(x => x.kind !== "event").length;
+  const a = agent(it.owner), th = it.thread_m != null ? it.thread_m : (it.thread || []).filter(x => x.kind !== "event").length;   /* thread_m: r-improve-1203 P4, the thread is cut short */
   return actRow({ attr: `data-item="${esc(it.id)}"`, av: av(a, "", it.id), ws: workersOf(it.id), unread: fresh, name: aname(a), title: it.title, time: agoH(it.activity || it.updated),
     preview: sumPv(it.summary || ""), chip: rowLabel(it), n: th, extra: waitTag(it) });
 }
@@ -24,18 +24,20 @@ const RV = { pending: null, timer: 0 }, RV_HOLD = 4500;
 const rvCanApprove = it => !!it && it.stage === "review" && (it.kind === "plan" || it.kind === "deliverable");
 /* the card's picture: the first image of the open draft, else of the item's attachments. Shared with the desk lane cards (common.js card, t-web-quest-cards). */
 const cardImg = it => (it.draft_attachments && it.draft_attachments.length ? it.draft_attachments : it.attachments || []).find(p => /^(uploads|work)\/.+\.(png|jpe?g|webp|gif)$/i.test(p));
+/* r-improve-1217 P1: the category word in a card's small print; 紧急活动 is red with a flag */
+const catTag = it => it.category === "urgent" ? `<b class="ug-t">${t("urgent")} <span aria-hidden="true">⚑</span></b>` : t(it.category);
 /* r-improve-1129 P3: past 24 h the card head says when (昨天 17:35 / 11/27 22:44), not 「36 小时前」 next to 「等了 1 天」 */
 const rvAgo = iso => iso && Date.now() - new Date(iso) >= 23.5 * 36e5 ? whenH(iso) : agoH(iso);   // ago() rounds, so 23.5 h already reads 「24 小时前」
 function reviewCard(it, fresh) {
   const a = agent(it.owner), zh = UI.lang !== "en";
   const img = cardImg(it);
-  const kind = it.kind === "plan" ? (zh ? "方案" : "Plan") : it.kind === "question" ? (zh ? "问题" : "Question") : (zh ? "交付" : "Delivery");
+  const kind = esc(t(onYouKind(it) || "deliverable"));
   const u = img && "/" + img.split("/").map(encodeURIComponent).join("/");
   const media = img ? `<div class="rv-media"><img src="/api/thumb?p=${encodeURIComponent(img)}&w=780" alt="" loading="lazy" data-fb="${esc(u)}" onerror="imgFb(this,'rm')"><span class="rv-kind">${kind}</span></div>` : "";
   const ok = rvCanApprove(it);
   return `<div class="rv-card${img ? "" : " no-img"}" data-item="${esc(it.id)}">${media}<div class="rv-body">
-    <div class="rv-meta">${av(a, "sm", it.id)}<b>${esc(aname(a))}</b>${fresh ? `<i class="rv-dot"></i>` : ""}<span>· ${t(it.category)} · ${rvAgo(it.activity || it.updated)}</span>${waitTag(it)}${img ? "" : `<span class="rv-kind sm">${kind}</span>`}</div>
-    <h3>${nrDot(it.id)}${window.Onboard ? Onboard.exT(it) : esc(it.title)}</h3>${it.summary ? `<p>${esc(mailPv(it.summary))}</p>` : ""}${askRow(it)}
+    <div class="rv-meta">${av(a, "sm", it.id)}<b>${esc(aname(a))}</b>${fresh ? `<i class="rv-dot"></i>` : ""}<span>· ${catTag(it)} · ${rvAgo(it.activity || it.updated)}</span>${waitTag(it)}<span class="rv-kind sm">${kind}</span></div>
+    <h3>${nrDot(it.id)}${window.Onboard ? Onboard.exT(it) : esc(it.title)}</h3>${it.summary ? `<p>${esc(sumPv(it.summary))}</p>` : ""}${askRow(it, false, true)}
     <div class="rv-acts${ok ? "" : " one"}"><button class="rv-open" data-rv-open="${esc(it.id)}">${zh ? "看详情" : "Open"}</button>${ok ? `<button class="rv-ok${openAsks(it).length ? " has-ask" : ""}" data-rv-ok="${esc(it.id)}">${okBtnIn(it)}</button>` : ""}</div>
   </div></div>`;
 }
@@ -45,7 +47,16 @@ const awaitsUser = it => !!it && it.stage === "waiting" && (it.kind === "plan" |
 /* r-improve-1125 P3: a waiting card of another kind (task / deliverable) that still holds a question for the user is listed in 等你拍板 as 「问题」;
    its small stage tag (list card, detail header, search rows) says the same instead of 「等别人」. The stage menu keeps the real stage. */
 const askWait = it => !!it && it.stage === "waiting" && !awaitsUser(it) && openAsks(it).length > 0;
-const askWaitL = () => UI.lang === "en" ? "Question" : "问题";
+const askWaitL = () => t("question");
+/* r-improve-1130 P1 + r-improve-1218 P1: the one word for what a card on the user wants, the same on every list, the home counts, the detail header, ⌘K and
+   phone search: an unanswered question -> question (问题), whatever the card's kind; else plan (方案); else deliverable (待验收). A kind added by an
+   extension keeps its own label. null = the card is not on the user (its stage word is shown). t(kind) gives the text, .tag.<kind> the colour. */
+const onYouKind = it => {
+  if (!it || it.stage === "done") return null;
+  const on = it.stage === "review" || awaitsUser(it);
+  if (openAsks(it).length && (on || it.stage === "waiting" || !busy(it) && !snoozed(it))) return "question";
+  return !on ? null : it.kind === "task" ? "deliverable" : it.kind;
+};
 // t-wait-days: a card on the user (review, or waiting on a plan / question) for more than 24 h gets an amber 「等了 N 天」 tag (same idea as 暂停).
 // The wait starts at the last 提交审核 event in the thread; no such event -> it.updated.
 /* r-improve-1119 P1: waitSince now lives in core/store.js (shared with widgets, ticker and the phone hero) */
@@ -56,7 +67,7 @@ function waitTag(it, fold) {
 }
 const snzWas = it => it && it.snoozed && !snoozed(it) ? `<span class="snz-was" title="${UI.lang === "en" ? "Came back from Later" : "之前点过稍后，到点回来了"}">${UI.lang === "en" ? "Snoozed" : "推迟过"}</span>` : "";   // ri1103-P2
 function waitTag0(it) {
-  if (!it || !(it.stage === "review" || awaitsUser(it))) return "";
+  if (!onYouKind(it)) return "";   /* r-improve-1211 P1: a card in another stage that holds a question for the user waits too */
   const h = waitMs(it) / 36e5; if (!(h >= 24)) return "";
   const d = Math.floor(h / 24); return `<span class="wait-d">${UI.lang === "en" ? `Waiting ${d}d` : `等了 ${d} 天`}</span>`;
 }
@@ -114,6 +125,7 @@ function arCommit(keepalive) {
 }
 /* r-improve-1125 P1: the undo bar (#ar-undo, bottom right) shared by 全按推荐, one tapped option and 「全部 X」 */
 function arBar(html, undoAttr) {
+  rdaCommit();   /* r-improve-1209 P1: one undo pill at a time */
   let b = document.getElementById("ar-undo");
   if (!b) { b = document.createElement("div"); b.id = "ar-undo"; b.setAttribute("role", "status"); b.hidden = true; document.body.appendChild(b); }
   const zh = UI.lang !== "en";
@@ -146,24 +158,38 @@ function arPlace() {
   ARI.raf = 0;
   const row = ARI.el; if (!row || !AR.pending) return;
   const h = arInHost(); if (!h) { row.remove(); return; }
-  if (h !== ARI.host) { if (ARI.host) ARI.host.classList.remove("aru-host"); ARI.host = h; }
+  if (h !== ARI.host) { if (ARI.host) ARI.host.classList.remove("aru-host", "aru-swap"); ARI.host = h; }
   h.classList.add("aru-host");
+  if (arSwap(h, row)) return;
   let at = h; while (at.nextElementSibling && at.nextElementSibling.classList.contains("ri14-more")) at = at.nextElementSibling;
   if (at.nextElementSibling !== row) { const re = row._was; row.classList.toggle("re", !!re); row._was = true;   // re: back after a re-render, no entrance again
     row.querySelector(".rv-u-bar").style.animationDelay = `-${Date.now() - ARI.at}ms`; at.after(row); }
+}
+/* r-improve-1220 P5: on a phone list card the undo row takes the place of 「其他…」 / 「还有 N 题」 (they cannot be used during the hold anyway) instead of
+   opening a new row, so the card keeps its height and nothing below it moves. It starts where the first of them sits and runs to the edge of the
+   card; when an option shares that line and little room is left, only 「撤销」 with the countdown line is drawn (the lit chip says what was picked).
+   A question with neither chip has no such place: the row opens under the options as before. */
+function arSwap(h, row) {
+  const f = MOBQ.matches && ARI.tap && ARI.tap.zone === "page" && h.querySelector(".ask-tail > *"); if (!f) return false;
+  h.classList.add("aru-swap");
+  const w = h.clientWidth - f.offsetLeft;
+  if (row.parentElement === h) return true;
+  row.classList.add("swap"); row.classList.toggle("tight", w < 210); row.classList.toggle("re", !!row._was); row._was = true;
+  row.style.cssText = `left:${f.offsetLeft}px;top:${f.offsetTop}px;height:${f.offsetHeight}px;${w < 210 ? "" : `width:${w}px`}`;
+  row.querySelector(".rv-u-bar").style.animationDelay = `-${Date.now() - ARI.at}ms`; h.append(row); return true;
 }
 function arInShow(html) {
   const zh = UI.lang !== "en";
   if (!ARI.el) { ARI.el = document.createElement("div"); ARI.el.id = "ar-in"; ARI.el.className = "aru-in"; ARI.el.setAttribute("role", "status"); }
   ARI.at = Date.now();
   ARI.el.innerHTML = `<span class="rv-u-tx"><b>${html}</b>${zh ? "4.5 秒后发出" : "sending in 4.5 s"}</span><button type="button" data-ar-undo>${zh ? "撤销" : "Undo"}</button><i class="rv-u-bar" style="--hold:${RV_HOLD}ms"></i>`;
-  ARI.el.remove(); ARI.el._was = false; arPlace();
+  ARI.el.remove(); ARI.el._was = false; ARI.el.classList.remove("swap", "tight"); ARI.el.style.cssText = ""; arPlace();
   if (!ARI.mo) { ARI.mo = new MutationObserver(() => { if (!ARI.raf && AR.pending && (!ARI.el.isConnected || !ARI.host || !ARI.host.isConnected)) ARI.raf = requestAnimationFrame(arPlace); });
     ARI.mo.observe(document.body, { childList: true, subtree: true }); }
 }
 function arInHide() {
   if (ARI.mo) { ARI.mo.disconnect(); ARI.mo = null; } cancelAnimationFrame(ARI.raf); ARI.raf = 0;
-  if (ARI.el) ARI.el.remove(); if (ARI.host) ARI.host.classList.remove("aru-host"); ARI.host = null; ARI.tap = null;
+  if (ARI.el) ARI.el.remove(); if (ARI.host) ARI.host.classList.remove("aru-host", "aru-swap"); ARI.host = null; ARI.tap = null;
 }
 /* every chip of this card on screen (list card, home row, detail) shows the held pick, else the stored answer; no page rebuild needed */
 function pickPaint(id) {
@@ -191,7 +217,7 @@ function pickStart(id, askId, opt, el) {
   const zh = UI.lang !== "en", one = P.picks.length === 1 ? P.picks[0].opt : null;
   arFloatHide();   // t-undo-toast-pos B: a hand pick (also one joining a 全按推荐 hold) shows its undo in place, not floating
   ARI.tap = { ask: askId, zone: el ? arZone(el) : "page" }; ARI.host = el && el.closest(".ask-opts") || null;
-  arInShow(one != null ? (zh ? `已选「${esc(one)}」` : `Picked “${esc(one)}”`) : (zh ? `已选 ${P.picks.length} 题` : `${P.picks.length} picked`));
+  arInShow(one != null ? (zh ? (/[「『]/.test(one) ? `已选：${esc(one)}` : `已选「${esc(one)}」`) : `Picked “${esc(one)}”`) : (zh ? `已选 ${P.picks.length} 题` : `${P.picks.length} picked`));
   clearTimeout(AR.timer); AR.timer = setTimeout(() => arCommit(), RV_HOLD);
 }
 function arFloatHide() { const b = document.getElementById("ar-undo"); if (b && !b.hidden) { b.classList.remove("on"); clearTimeout(b._h); b._h = setTimeout(() => { b.hidden = true; }, 260); } }
@@ -211,7 +237,8 @@ function arUndo() { const P = AR.pending; if (!P) return; clearTimeout(AR.timer)
    等你拍板 (widget home + phone home). 「全部 X」 answers each card with the ordinary answer action after the same 4.5 s undo hold as 全按推荐;
    「逐张看」 expands the cards under the group row. Counts stay per card. Exact matches only, no fuzzy grouping. */
 const GRP = { open: new Set(), pending: null, timer: 0 }, GRP_MIN = 3;
-const grpAsk = it => { if (!it || it.stage === "review") return null; const oa = openAsks(it); return oa.length === 1 ? oa[0] : null; };
+const grpAsk = it => { if (!it || it.stage === "review" || it.category === "urgent") return null;   /* r-improve-1217 P1: an urgent card always stands on its own, 「全部 X」 never answers it */
+  const oa = openAsks(it); return oa.length === 1 ? oa[0] : null; };
 const grpId = a => { const k = a.q + "\u241f" + a.options.join("\u241e"); let h = 5381; for (let i = 0; i < k.length; i++) h = (h * 33 + k.charCodeAt(i)) >>> 0; return "g" + h.toString(36); };
 function askGroups(list) {   // -> list order kept: { it } per card, or one { g: { id, a, items, open, pend } } where the group's first card was
   const by = new Map(); list.forEach(it => { const a = grpAsk(it); if (a) { const k = grpId(a); if (!by.has(k)) by.set(k, []); by.get(k).push(it); } });
@@ -282,7 +309,7 @@ function askBlock(it) {
   const open = DW.askOpen.has(it.id), picks = all.map(a => a.answer.opt).join(" · ");
   return `${head}<button type="button" class="uin-asum${open ? " open" : ""}" data-uin-asks aria-expanded="${open}"><b>${zh ? `${all.length} 个问题都答了` : `${all.length} answered`}</b><span class="p">${esc(picks)}</span><span class="t">${open ? (zh ? "收起 ▴" : "Hide ▴") : (zh ? "展开 ▾" : "Show ▾")}</span></button>${open ? list : ""}`;
 }
-function askRow(it, dock, tail) {   /* tail (t-web-quest-cards-p2, desk lane cards): 「其他…」 and 「还有 N 题 ›」 sit together at the end of the chip row */   // list cards: the first open question with its options, answerable in place (dock = the card's own question bar)
+function askRow(it, dock, tail) {   /* tail (t-web-quest-cards-p2, desk lane cards; every phone list card since r-improve-1213 P3): 「其他…」 and 「还有 N 题 ›」 sit together at the end of the chip row */   // list cards: the first open question with its options, answerable in place (dock = the card's own question bar)
   const oa = openAsks(it); if (!oa.length) return "";
   const zh = UI.lang !== "en", a = oa[0], n = oa.length - 1;
   /* t-ri1114-a P4: list cards clamp the question to 2 lines (ri14-clamp) and 「+N」 is a button that opens the card at 「要你拿主意」 */
@@ -344,15 +371,17 @@ function askGuard(id, k, proceed) {
   };
   openModal("", m => { m.classList.add("ask-guard"); AG.draw = () => draw(m); draw(m); });
 }
-const decisions = () => items().filter(onYou).filter(awaitsUser).sort(byAct);
-function decHead(nRev, dec) {
-  const zh = UI.lang !== "en", np = dec.filter(i => i.kind === "plan").length, nq = dec.length - np;
-  const parts = zh ? [`审核 ${nRev}`, np && `方案 ${np}`, nq && `问题 ${nq}`] : [`review ${nRev}`, np && `plans ${np}`, nq && `questions ${nq}`];
-  return `<div class="dc-h">${zh ? "等你拍板" : "Waiting on you"}<small>${nRev + dec.length}</small><span class="r">${parts.filter(Boolean).join(" · ")}</span></div>`;
+const decisions = () => items().filter(onYou).filter(awaitsUser).sort(urgFirst(byAct));
+function decHead(list, dec) {
+  /* r-improve-1130 P1: the parts are the words on the cards below (onYouKind) and always add up to the total; an extension's kind counts as 待验收 */
+  const zh = UI.lang !== "en", all = list.concat(dec), n = { question: 0, plan: 0, deliverable: 0 };
+  all.forEach(i => { const k = onYouKind(i); n[k in n ? k : "deliverable"]++; });
+  const parts = Object.keys(n).filter(k => n[k]).map(k => zh ? `${t(k)} ${n[k]}` : `${n[k]} ${{ question: "question", plan: "plan", deliverable: "to review" }[k]}${k !== "deliverable" && n[k] > 1 ? "s" : ""}`);
+  return `<div class="dc-h">${zh ? "等你拍板" : "Waiting on you"}<small>${all.length}</small><span class="r">${parts.join(" · ")}</span></div>`;
 }
 function decRow(it) {
   const a = agent(it.owner), zh = UI.lang !== "en", plan = it.kind === "plan";
-  const what = plan ? (zh ? "方案待批" : "Plan to approve") : (zh ? "问题待答" : "Question for you");
+  const what = esc(t(onYouKind(it) || it.kind));   /* r-improve-1130 P1 */
   return `<div class="dc-row" data-item="${esc(it.id)}">${av(a, "", it.id)}<div class="dc-main"><div class="dc-t">${nrDot(it.id)}${window.Onboard ? Onboard.exT(it) : esc(it.title)}</div>
     <div class="dc-s">${what} · ${esc(aname(a))} · ${agoH(it.activity || it.updated)}${waitTag(it)}${openAsks(it).length ? ` · <b class="ask-n">${zh ? `${openAsks(it).length} 个问题要你选` : `${openAsks(it).length} to answer`}</b>` : ""}</div></div>
     <button class="dc-btn${plan ? "" : " g"}" data-rv-open="${esc(it.id)}">${plan ? (zh ? "看方案" : "Review") : (zh ? "去回答" : "Answer")}</button></div>`;
@@ -434,6 +463,7 @@ function rvCommit(keepalive) {   // send the held approve; the same server actio
 function rvApprove(id, btn, asked) {
   const it = ST.items.find(i => i.id === id); if (!rvCanApprove(it)) return;
   if (!asked && openAsks(it).length) return askGuard(id, "approve", skip => { RV.skip = skip ? id : null; rvApprove(id, btn && btn.isConnected ? btn : null, true); });   // t-open-questions: asked before the 4.5 s hold starts
+  rdaCommit();
   if (RV.pending) rvCommit();   // a second approve while one is held: send the first now
   RV.pending = id;
   const zh = UI.lang !== "en";
@@ -502,4 +532,4 @@ function wireReview() {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") rvCommit(true); });
 }
 
-export { cardImg, reviewRow, RV, RV_HOLD, rvCanApprove, reviewCard, awaitsUser, waitSince, waitTag, snzWas, waitTag0, liveAsks, openAsks, isHire, isXfer, okLabel, okDone, askLeft, REC_TXT, recOf, optChips, MSEL, msendBtn, CHIP_RE, chipParens, optDone, AR, arPick, askWait, askWaitL, arButton, arCommit, arHide, arStart, arUndo, arBar, pickPaint, pickStart, GRP, GRP_MIN, grpAsk, grpId, askGroups, grpHTML, grpFind, grpStart, grpCommit, grpUndo, okShort, okDockIn, okAria, okBtnIn, askChips, askCard, askBlock, askRow, askJump, ASK_CV, askFold, askFoldWire, AG, askGuard, decisions, decHead, decRow, DC_KIND, todayBlock, nowBlock, shipBlock, rvEase, rvReduce, rvCollapse, rvExpand, rvUndoBar, rvHideBar, rvCommit, rvApprove, rvUndo, wireReview };
+export { cardImg, catTag, reviewRow, RV, RV_HOLD, rvCanApprove, reviewCard, awaitsUser, waitSince, waitTag, snzWas, waitTag0, liveAsks, openAsks, isHire, isXfer, okLabel, okDone, askLeft, REC_TXT, recOf, optChips, MSEL, msendBtn, CHIP_RE, chipParens, optDone, AR, arPick, askWait, askWaitL, onYouKind, arButton, arCommit, arHide, arStart, arUndo, arBar, pickPaint, pickStart, GRP, GRP_MIN, grpAsk, grpId, askGroups, grpHTML, grpFind, grpStart, grpCommit, grpUndo, okShort, okDockIn, okAria, okBtnIn, askChips, askCard, askBlock, askRow, askJump, ASK_CV, askFold, askFoldWire, AG, askGuard, decisions, decHead, decRow, DC_KIND, todayBlock, nowBlock, shipBlock, rvEase, rvReduce, rvCollapse, rvExpand, rvUndoBar, rvHideBar, rvCommit, rvApprove, rvUndo, wireReview };

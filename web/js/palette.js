@@ -82,13 +82,13 @@
   // search fetches the full /api/state once (kept 10 min) and searches those drafts too; "rt-hist" re-runs an open search when they land.
   // t-perf A: archived cards (App.archList(), loaded once on the first search) are searched too; "rt-arch" re-runs an open search when they land.
   const IX = { st: null, n: -1, drafts: [], talk: [], chats: null, ar: null, fd: null };
-  /* ri1107-P1: drafts of slim (done) cards, id -> { draft, versions, draft_label, draft_at } from one full /api/state; a failed fetch retries after 1 min */
+  /* ri1107-P1: drafts and threads of slim cards, id -> { draft, versions, thread, draft_label, draft_at } from one full /api/state; a failed fetch retries after 1 min */
   const FD = { map: null, at: 0, p: null };
   function fullDrafts() {
     if (FD.p || Date.now() - FD.at < 600e3 || !realItems().some(i => i.slim)) return;
     FD.p = fetch("/api/state").then(r => r.ok ? r.json() : null).then(j => {
       if (!j || !j.items) { FD.at = Date.now() - 540e3; return; }
-      const m = new Map(); for (const i of j.items) if (i.draft || (i.versions || []).length) m.set(i.id, { draft: i.draft || "", versions: i.versions || [], draft_label: i.draft_label, draft_at: i.draft_at });
+      const m = new Map(); for (const i of j.items) m.set(i.id, { draft: i.draft || "", versions: i.versions || [], thread: i.thread || [], draft_label: i.draft_label, draft_at: i.draft_at });
       FD.map = m; FD.at = Date.now(); document.dispatchEvent(new Event("rt-hist"));
     }, () => { FD.at = Date.now() - 540e3; }).finally(() => { FD.p = null; });
   }
@@ -100,10 +100,12 @@
     if (IX.st === ST && IX.n === n && IX.ar === ar && IX.fd === FD.map) return IX;
     const ms = x => Date.parse(x) || 0, drafts = [], talk = [];
     for (const it of its) {
-      const d = (it.slim && FD.map && FD.map.get(it.id)) || it;   // ri1107-P1
+      const fd = it.slim && FD.map && FD.map.get(it.id), d = fd ? (it.draft ? { ...fd, draft: it.draft, draft_label: it.draft_label, draft_at: it.draft_at } : fd) : it;   // ri1107-P1
+      /* r-improve-1203 P4: a poll carries only the end of a thread; the rest comes with the full copy, new lines on top of it by id */
+      const got = fd && it.thread_n != null ? new Set((it.thread || []).map(m => m.id)) : null, th = got ? fd.thread.filter(m => !got.has(m.id)).concat(it.thread || []) : it.thread || [];
       (d.versions || []).forEach((v, i) => v.draft && drafts.push({ it, vkey: "v" + i, vn: i + 1, label: v.label, text: v.draft, lc: v.draft.toLowerCase(), t: v.t, who: it.owner }));
       if (d.draft) drafts.push({ it, vkey: "cur", vn: (d.versions || []).length + 1, label: d.draft_label, text: d.draft, lc: d.draft.toLowerCase(), t: d.draft_at || it.updated, who: it.owner, cur: true });
-      (it.thread || []).forEach((m, i) => { if (m.kind !== "event" && m.text) talk.push({ it, ti: i, m, text: String(m.text), lc: String(m.text).toLowerCase(), t: m.t }); });
+      th.forEach((m, i) => { if (m.kind !== "event" && m.text) talk.push({ it, ti: i, m, text: String(m.text), lc: String(m.text).toLowerCase(), t: m.t }); });
     }
     drafts.sort((a, b) => ms(b.t) - ms(a.t)); talk.sort((a, b) => ms(b.t) - ms(a.t));
     Object.assign(IX, { st: ST, n, drafts, talk, chats: null, ar, fd: FD.map });
@@ -167,11 +169,11 @@
     return { who: m.who === "me" ? "me" : m.who, snip: hlAll(aroundAt(d.text, h.at, q), q),
       sub: `${esc(it.title)} · ${esc(whoN(m.who))}${m.to ? " → " + esc(whoN(m.to)) : ""} · ${App.when(m.t)}` };
   }
-  const seekOf = (h, kind, q) => () => App.seekItem ? App.seekItem(h.d.it.id, kind === "drafts" ? { vkey: h.d.vkey, q, nth: h.nth } : { ti: h.d.ti, q, nth: h.nth }) : App.openItem(h.d.it.id);
+  const seekOf = (h, kind, q) => () => App.seekItem ? App.seekItem(h.d.it.id, kind === "drafts" ? { vkey: h.d.vkey, q, nth: h.nth } : { ti: h.d.ti, tid: h.d.m.id, q, nth: h.nth }) : App.openItem(h.d.it.id);
   const avOf = w => w === "me" ? App.av("me", "sm") : App.av(App.agent(w), "sm");
   const kindTag = it => {
-    const k = it.kind === "task" ? "deliverable" : it.kind;
-    return it.stage === "review" ? `<i class="tag ${k}">${App.t(k)}</i>` : App.awaitsUser(it) ? `<i class="tag ${k}">${en() ? "waiting on you" : "等你拍板"}</i>` : App.askWait && App.askWait(it) ? `<i class="tag question">${App.askWaitL()}</i>` : `<i class="pl-st">${esc(App.stateTag(it))}</i>`   /* r-improve-1126 P2 */;
+    const k = App.onYouKind(it);   /* r-improve-1130 P1 */
+    return k ? `<i class="tag ${k}">${esc(App.t(k))}</i>` : `<i class="pl-st">${esc(App.stateTag(it))}</i>`   /* r-improve-1126 P2 */;
   };
   function build() {
     const el = document.createElement("div"); el.id = "pal"; el.hidden = true;

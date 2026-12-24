@@ -207,9 +207,9 @@ html[data-theme] #tabbar .tb-dot { top: 6px; left: calc(50% + 6px); width: 10px;
 #right .m-typing .mb { max-width: 100%; }
 
 /* t-schedule-ui: 定时 page on phones. Undo pill sits above the tab bar like #rv-undo; the switch + ⋯ stay on one line. */
-#sc-undo { left: 16px; right: 16px; width: auto; bottom: calc(var(--tb-h) + 14px); transform: translateY(12px) scale(.96); }
-#sc-undo.on { transform: none; }
-body.vp-fix #sc-undo { bottom: auto; top: calc(var(--app-h) - var(--tb-h) - 64px); }
+:is(#sc-undo, #rda-undo) { left: 16px; right: 16px; width: auto; bottom: calc(var(--tb-h) + 14px); transform: translateY(12px) scale(.96); }
+:is(#sc-undo, #rda-undo).on { transform: none; }
+body.vp-fix :is(#sc-undo, #rda-undo) { bottom: auto; top: calc(var(--app-h) - var(--tb-h) - 64px); }
 .sc-more { width: 36px; height: 36px; margin-right: -6px; }
 .sc-row .rs-s { line-height: 1.7; }
 

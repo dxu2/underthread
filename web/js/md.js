@@ -26,6 +26,10 @@
     const deco = t => t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/~~([^~]+)~~/g, "<del>$1</del>");
     s = s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/|uploads\/|work\/)[^)\s]+)\)/g,
       (_, t, u) => park(`<a href="${u}" target="_blank" rel="noopener">${deco(t)}</a>`));
+    /* t-md-card-links: the board's own deep links, [卡](#item=t-x), and nothing else that starts with #. Only the four keys route() takes, the value in
+       the id alphabet of core/store.py SAFE_ID (a page key: a-z), so nothing in it can close the attribute. A tap goes through cardref.js linkGo. */
+    s = s.replace(/\[([^\]]+)\]\((#(?:(?:item|dm|rep)=[A-Za-z0-9][A-Za-z0-9._-]{0,80}|page=[a-z]{1,24}))\)/g,
+      (_, t, u) => park(`<a class="md-go" href="${u}">${deco(t)}</a>`));
     s = s.replace(/(^|[^a-zA-Z0-9\/._%?#=&+-])(https?:\/\/[^\s<)\u0001\u3000-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65\u2010-\u2027]+)/g, (_, p, u) => {
       let tail = "", m;
       while ((m = u.match(/(?:[.,;:!?'*~]|&quot;)$/)) && u.length > 8) { tail = m[0] + tail; u = u.slice(0, -m[0].length); }
@@ -44,9 +48,12 @@
        one character per line: short columns stay on one line (c-n), medium / long ones keep a floor (c-m / c-l, style.css); a table that
        needs more room than the card scrolls inside .tbl. */
     const vw = c => String(c).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[`*]/g, "").replace(/[\u1100-\uffff]/g, "xx").length;
-    const cls = head.map((_, i) => { const m = Math.max(0, ...[head, ...body].map(r => vw(r[i] || ""))); return m <= 12 ? "c-n" : m >= 48 ? "c-l" : "c-m"; });
+    const cls = head.map((_, i) => { const m = Math.max(0, ...[head, ...body].map(r => vw(r[i] || ""))); return !i && m > 32 ? "c-w" : m <= 12 ? "c-n" : m >= 48 ? "c-l" : "c-m"; });
+    /* r-improve-1220 P1: 3+ columns: each cell carries its column name, shown when the table is laid out as one block per row (tblFit) */
+    const lab = head.length < 3 ? null : head.map(c => esc(String(c).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[`*~]/g, "")));
+    const cell = (c, i) => !lab ? inline(c) : c ? `<span class="c-v">${inline(c)}</span>` : "";
     return `<div class="tbl"><table><thead><tr>${head.map((c, i) => `<th class="${cls[i]}">${inline(c)}</th>`).join("")}</tr></thead><tbody>` +
-      body.map(r => `<tr>${r.map((c, i) => `<td class="${cls[i] || "c-m"}">${inline(c)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`;
+      body.map(r => `<tr>${r.map((c, i) => `<td class="${cls[i] || "c-m"}"${lab ? ` data-l="${lab[i] || ""}"` : ""}>${cell(c, i)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`;
   }
 
   function list(lines) {
@@ -121,9 +128,20 @@
     w.classList.toggle("more-r", m > 1 && x < m - 1); w.classList.toggle("more-l", m > 1 && x > 1);
   }
   md.tblMark = tblMark;
+  /* r-improve-1220 P1: on a phone a table with 3+ columns that is wider than its card becomes one block per row (.tbl-rows). All tables of a root are
+     read in one layout, then written; w._fw = the width it was decided for, so a table is only measured again when its width changes. drawer.js
+     calls it right after drawing (before it measures and scrolls); everywhere else the ResizeObserver below does. */
+  const PH = window.matchMedia ? matchMedia("(max-width: 760px)") : { matches: false };
+  function tblFit(list) {
+    const L = [...list].filter(w => w.querySelector("td[data-l]") && w.clientWidth && w._fw !== (PH.matches ? w.clientWidth : -1)); if (!L.length) return;
+    L.forEach(w => w.classList.remove("tbl-rows"));
+    const need = L.map(w => { w._fw = PH.matches ? w.clientWidth : -1; return PH.matches && w.scrollWidth > w.clientWidth + 1; });
+    L.forEach((w, i) => { if (need[i]) w.classList.add("tbl-rows"); });
+  }
+  md.tblFit = root => tblFit(root.querySelectorAll(".tbl"));
   document.addEventListener("scroll", e => { const t = e.target; if (t && t.classList && t.classList.contains("tbl")) tblMark(t); }, true);
   if (window.ResizeObserver && window.MutationObserver) {
-    const ro = new ResizeObserver(es => es.forEach(e => tblMark(e.target)));
+    const ro = new ResizeObserver(es => { tblFit(es.map(e => e.target)); es.forEach(e => tblMark(e.target)); });
     let q = 0;
     const scan = () => { q = 0; document.querySelectorAll(".tbl:not([data-tw])").forEach(w => { w.dataset.tw = "1"; ro.observe(w); }); };
     const start = () => { scan(); new MutationObserver(() => { if (!q) q = requestAnimationFrame(scan); }).observe(document.body, { childList: true, subtree: true }); };

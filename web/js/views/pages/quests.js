@@ -48,7 +48,13 @@ function stageGroups(list, pg, quiet) {   /* quiet: no 「这里的活都做完�
   let html = "", live = 0;
   for (const s of ["review", "doing", "todo", "waiting"]) {
     const g = list.filter(i => grpOf(i) === s).sort(byAct); if (!g.length) continue;
-    live += g.length; html += `<div class="grp-h"><b>${grpLabel(s)}</b> · ${g.length}</div>` + qcGrid(g, i => ({ noCat: i.category === pg, cover: true }));
+    const o = i => ({ noCat: i.category === pg, cover: true }), ug = s === "review" && pg !== "urgent" ? g.filter(i => i.category === "urgent") : [];
+    live += g.length; html += `<div class="grp-h"><b>${grpLabel(s)}</b> · ${g.length}</div>`;
+    if (!ug.length || ug.length === g.length) { html += qcGrid(g, o); continue; }
+    /* r-improve-1217 P1: urgent cards that wait on the user get their own short section on top; the rest keep the latest-activity order. No urgent card = no section. */
+    const zh = UI.lang !== "en", rest = g.filter(i => i.category !== "urgent");
+    html += `<div class="ug-h urg"><b><span aria-hidden="true">⚑</span> ${t("urgent")}</b> · ${ug.length}</div>` + qcGrid(ug, o)
+      + `<div class="ug-h"><b>${zh ? "其余按最新动态" : "The rest, latest first"}</b> · ${rest.length}</div>` + qcGrid(rest, o);
   }
   const done = list.filter(i => grpOf(i) === "done").sort(byAct); if (!done.length) return html;
   const en = UI.lang === "en", open = doneOpen(pg), shown = done.slice(0, 12);

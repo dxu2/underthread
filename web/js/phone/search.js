@@ -42,7 +42,7 @@ function openSearch() {
 const msNone = () => App.utEmpty ? App.utEmpty(App.t("empty"), "empty", en() ? "No loose thread here" : "没找到这根线头") : `<div class="empty">${App.t("empty")}</div>`;
 function searchRender() {
   const el = sEl(); if (!el || el.hidden && !document.body.classList.contains("msearch")) return;
-  const q = sq, kindOf = it => it.kind === "task" ? "deliverable" : it.kind;
+  const q = sq;
   const R = window.Pal.find(q), { items, actions } = R;   // t-imp-p5: the same search as the desktop ⌘K palette (palette.js)
   const tab = q ? sTab : "all", all = tab === "all", TB = ["all", "drafts", "talk", "convs"];
   sActs = all ? actions.slice(0, q ? 10 : 3) : []; sHits = [];
@@ -57,7 +57,7 @@ function searchRender() {
     const i = sHits.push({ chat: x.a.id, t: x.m.t, q }) - 1;   // t-ri1103-p5: every chat hit, with the matched words
     return `<button class="ms-row ms-hit" data-shit="${i}"><span class="ms-av">${App.av(x.a)}</span><span class="ms-m"><b>「${window.Pal.hlAll(window.Pal.around(x.m.text, q), q)}」</b><span>${esc(App.aname(x.a))} · ${x.m.who === "me" ? (en() ? "you" : "你说") : esc(App.aname(App.agent(x.m.who) || x.a))} · ${App.whenH(x.m.t)}</span></span></button>`; };
   const html = tabs + acts + hitsHTML + ((all || tab === "convs") && convs.length ? h(en() ? "Chats" : "对话", "convs", R.n.convs) + convs.map(convRow).join("") : "")
-    + (all && items.length ? h(q ? (en() ? "Items" : "条目") : (en() ? "Recent" : "最近")) + items.map(it => `<button class="ms-row" data-sitem="${esc(it.id)}"><span class="ms-av">${App.av(App.agent(it.owner))}</span><span class="ms-m"><b>${window.Pal.hlAll(it.title, q)}</b><span><i class="tag ${it.stage === "review" ? kindOf(it) : App.askWait && App.askWait(it) ? "question" : ""}">${it.stage === "review" ? App.t(kindOf(it)) : App.askWait && App.askWait(it) ? App.askWaitL() : esc(App.stateTag(it))}</i> ${esc(App.aname(App.agent(it.owner)))} · ${App.whenH(it.activity)}</span></span></button>`).join("") : "")
+    + (all && items.length ? h(q ? (en() ? "Items" : "条目") : (en() ? "Recent" : "最近")) + items.map(it => `<button class="ms-row" data-sitem="${esc(it.id)}"><span class="ms-av">${App.av(App.agent(it.owner))}</span><span class="ms-m"><b>${window.Pal.hlAll(it.title, q)}</b><span><i class="tag ${App.onYouKind(it) || ""}">${esc(App.stateTag(it))}</i> ${esc(App.aname(App.agent(it.owner)))} · ${App.whenH(it.activity)}</span></span></button>`).join("") : "")
     || msNone();
   const box = $(".ms-res", el);
   if (q && html === tabs) { const e2 = msNone(); if (box._html !== tabs + e2) { box.innerHTML = box._html = tabs + e2; } return; } if (box._html !== html) { box.innerHTML = html; box._html = html; }
@@ -71,7 +71,7 @@ function setVariant(v) {
 }
 function sync() {
   if (!mq.matches || !App.ST) return;
-  if (!ready) { setReady(true); document.body.dataset.mv = mv; setTab(...(H.get("mtab") ? [H.get("mtab"), H.get("page")] : HOME[mv])); }
+  if (!ready) { setReady(true); document.body.dataset.mv = mv; setTab(...(H.get("mtab") ? [H.get("mtab"), H.get("page")] : H.get("page") ? ["page", App.UI.page] : HOME[mv])); }   /* r-improve-1218 P4: a #page= link opens that page on the phone too (app.js already put it in UI.page) */
   catChips(); moreTitle(); menuExtras(); composers(); ui2Comp(); convList(); dotPop();
   if (mv === "chat") strip();
   if (mv === "deck" && App.UI.page === "review") deck();

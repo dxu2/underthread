@@ -30,6 +30,10 @@ button { touch-action: manipulation; }
 body[data-mtab="menu"] #left { display: flex !important; }
 body[data-mtab="page"] #main { display: block !important; }
 body[data-mtab="chat"] #right { display: flex !important; }
+/* r-improve-1127 P1: a card opened from 更多 (a row of 今日日程). The detail page lives in #main, so #main comes in over 更多 with only the detail page showing;
+   back or a swipe slides it off and 更多 is right there. body.sheet = the detail page is up (nav.js). */
+body.sheet[data-mtab="menu"] #main { display: block !important; background: none; animation: none; }
+body.sheet[data-mtab="menu"] #page { visibility: hidden; }
 body[data-mtab] #layout > * { animation: m-in var(--m-base) var(--m-ease-emph) backwards; }   /* t-anim-p1 ②: was .45s */  /* backwards: no lingering transform, so fixed sheets stay full-screen */
 @keyframes m-in { from { opacity: 0; transform: translateY(8px); } }
 #main::before, #main::after { display: none; }

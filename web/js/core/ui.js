@@ -6,6 +6,7 @@ import { $, DRAFT } from "./util.js";
 import { srvT, t } from "./i18n.js";
 import { ST, UI, poll } from "./store.js";
 import { annClear, annWrap } from "../views/drawer.js";
+import { agent, aname } from "./av.js";
 import { openAsks } from "../views/pages/review.js";
 function orn(w = 200) { return window.ORN.divider(w); }
 /* t-thread-motif ④: empty state with a spool drawing. The art and the headline are hidden by CSS unless html[data-ut] (特典), so other themes render exactly the old text.
@@ -20,17 +21,25 @@ function toast(msg, err) {
   clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 2600);
 }
 async function postAct(kind, body = {}) {   // t-perf C: the bare POST (no toast, no poll); api() and the optimistic chat send share it
-  const r = await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, ...body }) });
-  const j = await r.json();
+  let r, j;
+  try { r = await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, ...body }) }); j = await r.json(); }
+  catch (_) { throw netErr(); }
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
-async function api(kind, body = {}) {
-  try {
-    const j = await postAct(kind, body);
-    await poll(true);
-    return j;
-  } catch (e) { toast(String(e.message || e), true); throw e; }
+/* r-improve-1219 P2: no connection (fetch rejects: "Load failed" / "Failed to fetch") or an answer that is not the board's JSON (a proxy's 502 page) is said in
+   plain words; what the server itself refuses keeps its own text */
+function netErr() { const e = new Error(UI.lang === "en" ? "Can't reach the board · try again in a moment" : "没连上看板 · 稍后再试"); e.net = true; return e; }
+function api(kind, body = {}) {
+  const p = (async () => {
+    try {
+      const j = await postAct(kind, body);
+      await poll(true);
+      return j;
+    } catch (e) { toast(String(e.message || e), true); throw e; }
+  })();
+  p.catch(() => { });   /* the toast has said it; a caller that ignores the promise leaves no unhandled rejection */
+  return p;
 }
 // Raw bytes straight to disk (no base64), with real progress: big footage from the phone works.
 function upload(file, onProgress) {
@@ -127,23 +136,37 @@ function modalClose() {
   openModal(`<h2>${zh ? "不做了，结束这张卡" : "End this card"}</h2><p class="cl-t">${esc(it.title)}</p>${oa.length ? `<p class="cl-w">${zh ? `还有 ${oa.length} 个问题没答，会随卡一起关掉。` : `${oa.length} open question${oa.length > 1 ? "s" : ""} will close with it.`}</p>` : ""}
     <p class="mo-note">${zh ? "卡会进「已完成」，之后可以重开。" : "It moves to Done; you can reopen it later."}</p><label>${zh ? "原因（可不填，会记进卡的动态）" : "Reason (optional, goes into the card's thread)"}</label><textarea></textarea>
     <div class="foot"><button class="btn" data-x>${t("cancel")}</button><button class="btn primary" data-ok>${zh ? "结束这张卡" : "End card"}</button></div>`, m => {
-    const ta = $("textarea", m);
-    const submit = async () => { const reason = ta.value.trim(); closeModal();
-      if (reason) await api("comment", { item: id, text: (zh ? "关单原因：" : "Closed because: ") + reason });
+    const ta = $("textarea", m), ok = $("[data-ok]", m); let sent = "";
+    /* r-improve-1219 P2: the dialog closes only once the server has taken it; a failed send keeps the reason and the button says 重试 */
+    const submit = () => mdSend(ok, ta, async () => { const reason = ta.value.trim();
+      if (reason && reason !== sent) { await api("comment", { item: id, text: (zh ? "关单原因：" : "Closed because: ") + reason }); sent = reason; }   /* a retry does not write the reason twice */
       await api("done", { item: id, skip_asks: oa.length ? true : undefined });
-      toast(zh ? "已结束这张卡" : "Card ended"); };
-    $("[data-ok]", m).onclick = submit; $("[data-x]", m).onclick = closeModal;
+      toast(zh ? "已结束这张卡" : "Card ended"); });
+    ok.onclick = submit; $("[data-x]", m).onclick = closeModal;
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } });
     ta.focus();
   });
 }
+/* One send from a dialog: the button is off while it runs; success closes this dialog (unless the user already did), failure leaves the text and offers 重试 */
+async function mdSend(ok, ta, run) {
+  if (ok.disabled) return;
+  ok.disabled = true; ta.readOnly = true;
+  try { await run(); if (ta.isConnected) closeModal(); return true; }
+  catch (_) { ok.disabled = false; ta.readOnly = false; ok.textContent = UI.lang === "en" ? "Retry" : "重试"; return false; }
+}
 function modalReject() {
   const pre = $(".composer textarea") ? $(".composer textarea").value.trim() : "";
-  openModal(`<h2>${t("reject_t")}</h2><label>${t("reject_reason")}</label><textarea>${esc(pre)}</textarea>
+  const it = ST.items.find(i => i.id === UI.item); if (!it) return;
+  const zh = UI.lang !== "en", id = it.id, own = aname(agent(it.owner));
+  /* r-improve-1219 P3: the dialog says which card goes back to whom; without a reason the button says what is missing instead of doing nothing */
+  openModal(`<h2>${t("reject_t")}</h2><p class="cl-t">${esc(it.title)}</p><p class="mo-note">${zh ? `退回给 ${esc(own)} 重做，卡回到「进行中」。` : `Goes back to ${esc(own)} for another round; the card returns to In progress.`}</p><label>${t("reject_reason")}</label><textarea>${esc(pre)}</textarea>
     <div class="foot"><button class="btn" data-x>${t("cancel")}</button><button class="btn primary danger" data-ok>${t("reject")}</button></div>`, m => {
-    const ta = $("textarea", m);
-    const submit = async () => { const reason = annWrap(ta.value.trim()), aid = UI.item; if (!reason) return ta.focus(); await api("reject", { item: UI.item, reason }); annClear(aid); DRAFT.set("item:" + aid, ""); closeModal(); if ($(".composer textarea")) $(".composer textarea").value = ""; if ($(".dr-tag")) $(".dr-tag").remove(); };
-    $("[data-ok]", m).onclick = submit; $("[data-x]", m).onclick = closeModal;
+    const ta = $("textarea", m), ok = $("[data-ok]", m);
+    const need = () => { const no = !annWrap(ta.value.trim()); ok.disabled = no; ok.textContent = no ? (zh ? "写一句原因再驳回" : "Add a reason to reject") : t("reject"); };
+    const submit = () => { const reason = annWrap(ta.value.trim()); if (!reason) return ta.focus();
+      return mdSend(ok, ta, async () => { await api("reject", { item: id, reason });
+        annClear(id); DRAFT.set("item:" + id, ""); if (UI.item === id) { if ($(".composer textarea")) $(".composer textarea").value = ""; if ($(".dr-tag")) $(".dr-tag").remove(); } }); };
+    need(); ta.addEventListener("input", need); ok.onclick = submit; $("[data-x]", m).onclick = closeModal;
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } });
     ta.focus();
   });
