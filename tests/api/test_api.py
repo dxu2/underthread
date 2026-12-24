@@ -34,6 +34,62 @@ class Api(unittest.TestCase):
         self.assertTrue(done)
         self.assertTrue(all(i.get("slim") for i in done), done)
 
+    def test_slim2_cuts_threads_versions_and_old_reports(self):
+        """r-improve-1203 P4: what a poll leaves out, and that everything the lists read from it is still there."""
+        iid = "t-slim2"
+        up = ("upsert-item", "--id", iid, "--who", "scout", "--owner", "scout")
+        self.s.su(*up, "--title", "Long card", "--category", "side", "--kind", "plan", "--stage", "review", "--draft", "first draft", "--label", "v1")
+        os.makedirs(os.path.join(self.s.root, "work", iid), exist_ok=True)
+        with open(os.path.join(self.s.root, "work", iid, "a.md"), "w") as f:
+            f.write("a")
+        self.s.su("reply", iid, "scout", "early, with a file", "--attach", f"work/{iid}/a.md")
+        self.s.su(*up, "--stage", "review", "--draft", "second draft", "--label", "v2")
+        self.s.su("reply", iid, "scout", "the last thing said")
+        for i in range(30):
+            self.s.su("upsert-item", "--id", iid, "--who", "scout", "--stage", "doing" if i % 2 else "waiting")
+        full = next(i for i in self.s.json("/api/state")["items"] if i["id"] == iid)
+        one = next(i for i in self.s.json("/api/state?slim=1")["items"] if i["id"] == iid)
+        two = next(i for i in self.s.json("/api/state?slim=2")["items"] if i["id"] == iid)
+        self.assertEqual(one, full)   # a page from before this change still gets whole cards
+        th, cut = full["thread"], two["thread"]
+        self.assertEqual((two["slim"], two["thread_n"], two["thread_m"]), (1, len(th), sum(e["kind"] != "event" for e in th)))
+        self.assertEqual(cut[-20:], th[-20:])
+        self.assertLessEqual(len(cut), 24)
+        self.assertEqual([e for e in th if e["kind"] != "event"][-1], [e for e in cut if e["kind"] != "event"][-1])
+        sub = [e["id"] for e in th if e["text"].startswith("提交审核")]
+        self.assertTrue(sub)
+        self.assertTrue({sub[0], sub[-1]} <= {e["id"] for e in cut})
+        self.assertEqual([x[:2] for x in two["tf"]], [[f"work/{iid}/a.md", "scout"]])
+        self.assertEqual((two["versions_n"], "versions" in two, two["draft"]), (len(full["versions"]), False, "second draft"))
+        self.assertEqual(self.s.json("/api/item?id=" + iid)["thread"], th)
+
+    def test_slim2_reports(self):
+        for d in range(1, 6):
+            with open(os.path.join(self.s.root, "rep.md"), "w") as f:
+                f.write(f"# 日报 2026-01-0{d}\n\nbody {d}")
+            self.s.su("report", "--file", "rep.md", "--date", f"2026-01-0{d}")
+        full, two = self.s.json("/api/state")["reports"], self.s.json("/api/state?slim=2")["reports"]
+        self.assertEqual(two[-3:], full[-3:])
+        old = two[-4]
+        self.assertEqual((old["slim"], old["body"]), (1, full[-4]["body"].split("\n")[0]))
+        self.assertEqual(self.s.json("/api/history?k=report&id=" + old["id"])["report"], full[-4])
+        self.assertEqual(self.s.get("/api/history?k=report&id=nope")[0], 400)
+
+    def test_archive_counts_per_owner(self):
+        """r-improve-1212 P1: the role cards add archived done cards; a card that is live again is not counted twice."""
+        p = os.path.join(self.s.root, "archive.json")
+        self.assertFalse(os.path.exists(p))
+        live = next(i["id"] for i in self.s.json("/api/state")["items"])
+        rows = [{"id": "a-1", "owner": "scout", "stage": "done", "rejects": 0}, {"id": "a-2", "owner": "scout", "stage": "done", "rejects": 2},
+                {"id": "a-3", "owner": "smith", "stage": "done"}, {"id": live, "owner": "smith", "stage": "done"}, {"id": "a-4", "owner": "smith", "stage": "doing"}]
+        with open(p, "w") as f:
+            json.dump({"items": rows}, f)
+        try:
+            for q in ("", "?slim=1", "?slim=2"):
+                self.assertEqual(self.s.json("/api/state" + q)["meta"]["archive"]["by"], {"scout": [2, 1], "smith": [1, 1]})
+        finally:
+            os.remove(p)
+
     def test_item_endpoint_returns_full_card(self):
         it = self.s.json("/api/item?id=fx-4")
         it = it.get("item", it)

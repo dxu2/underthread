@@ -99,6 +99,28 @@ def _routine_runs(parent, dates, items):
     return out
 
 
+def _pause_with(st, it, on):
+    """r-improve-1213 P5: a standing card's own 定时 entries stop and start with it. Each one stopped here is marked paused.with = the card, and only
+    those come back: one that was off before, or that was switched on the 定时 page since, is left as it is. -> (titles done, titles that could not come back)."""
+    done, late = [], []
+    for sc in st.get("schedules") or []:
+        if sc.get("deleted") or sc.get("routine") or (sc.get("task") or {}).get("item") != it["id"]:
+            continue
+        name = sc.get("title") or sc["id"]
+        if on and sc.get("enabled"):
+            S.schedule_pause(st, sc, True, by=ME)
+            sc["paused"]["with"] = it["id"]
+            done.append(name)
+        elif not on and not sc.get("enabled") and isinstance(sc.get("paused"), dict) and sc["paused"].get("with") == it["id"]:
+            try:
+                S.schedule_pause(st, sc, False, by=ME)
+                done.append(name)
+            except ValueError:   # a one-time entry whose time went by while paused
+                sc["paused"].pop("with")
+                late.append(name)
+    return done, late
+
+
 @action("routine_pause", "routine_resume")
 def _routine_pause(a):   # t-routine-close
     k, body, st, it = a.kind, a.body, a.st, a.it
@@ -111,10 +133,12 @@ def _routine_pause(a):   # t-routine-close
             raise ValueError(f"not a standing card {it['id']}")
         if k == "routine_pause":
             it["paused"] = {"at": S.now(), "by": ME}
-            msg = "暂停常驻 · 管家不再做这张卡"
+            names, _ = _pause_with(st, it, True)
+            msg = "暂停常驻 · 管家不再做这张卡" + (f"；一起停了 {len(names)} 个定时：" + "、".join(names) if names else "")
         else:
             it.pop("paused", None)
-            msg = "恢复常驻 · 管家照常做这张卡"
+            names, late = _pause_with(st, it, False)
+            msg = "恢复常驻 · 管家照常做这张卡" + (f"；{len(names)} 个定时也恢复了：" + "、".join(names) if names else "") + ("；没恢复（时间已过）：" + "、".join(late) if late else "")
         S.add_thread(it, ME, msg, "event")
         a.inbox = {"kind": k, "routine": None, "item": it["id"]}
     else:
