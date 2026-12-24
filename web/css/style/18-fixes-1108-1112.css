@@ -105,6 +105,8 @@ html[data-texture^="leather"] #wtoasts .wt { --dim: color-mix(in srgb, var(--lt-
 .snz-o b { flex: 0 1 auto; max-width: 100%; }
 .snz-o span { margin-left: auto; text-align: right; }
 .snz-r .snz-o span { margin-left: 0; text-align: left; }
+.snz-o.snz-2l { flex-flow: column nowrap; align-items: flex-start; }   /* r-improve-1217 P3: 「等 X 下条回复」: the name, its explanation under it, both from the left */
+.snz-o.snz-2l span { margin-left: 0; text-align: left; line-height: 1.4; }
 /* R3-12: the 排队 popover is opaque (it was 94% bg with its blur switched off, so chat avatars and text read through the rows) */
 .aq-pop { background: var(--solid); }
 
@@ -194,3 +196,15 @@ html[data-texture^="knit"] #wtoasts .wt { border-radius: 22px; border-color: tra
   box-shadow: 0 18px 44px rgba(4,2,1,.5), 0 4px 12px rgba(4,2,1,.35), inset 0 1px 0 rgba(255,246,232,.14), inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); }
 html[data-texture^="knit"][data-theme="white"] #wtoasts .wt { box-shadow: 0 16px 40px rgba(60,40,25,.16), 0 3px 10px rgba(60,40,25,.1), inset 0 1px 0 rgba(255,255,255,.7), inset 0 0 0 1px var(--line2); }
 html[data-texture^="knit"] #wtoasts .wt::after { content: ""; position: absolute; inset: 4px; border-radius: 18px; pointer-events: none; border: 1.5px dashed color-mix(in srgb, var(--ink) 24%, transparent); }
+/* r-improve-1217 P1: urgent cards that wait on the user: red word + flag in the small print, and their own short section on top of 等你拍板 on the quest pages */
+/* ink mixed in: plain --urgent is only 3.4-4.5:1 on the dyed leather cards */
+.ug-t { font-weight: 600; font-size: inherit; color: color-mix(in srgb, var(--urgent) 70%, var(--ink)); white-space: nowrap; }
+.ug-h { margin: 0 2px 8px; font-size: var(--fs-13); color: var(--dim); }
+.ug-h b { font-weight: 600; color: var(--ink2); }
+.ug-h.urg b { color: var(--urgent); }
+.qc-grid + .ug-h { margin-top: 18px; }
+.rv-meta .ug-t { display: inline; font-size: inherit; color: color-mix(in srgb, var(--urgent) 70%, var(--ink)); }
+/* the small print of a grid card is dimmed as a whole; on an urgent card dim the other parts instead */
+html[data-theme] #pagebody .qc-grid .card .meta:has(.ug-t) { opacity: 1; }
+.qc-grid .card .meta:has(.ug-t) > span:not(:has(.ug-t)) { opacity: .7; }
+@media (max-width: 360px) { .rv-meta, .dc-h { flex-wrap: wrap; row-gap: 4px; } }

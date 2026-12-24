@@ -10,7 +10,7 @@ import { toast } from "./ui.js";
 import { chatFrom, setChatFrom } from "../views/chat.js";
 import { routineOf } from "../views/drawer.js";
 import { syncPaint } from "../views/header.js";
-import { doneMailRead, renderMailbox } from "../views/mail.js";
+import { doneMailRead, rdaApply, renderMailbox } from "../views/mail.js";
 import { renderPage } from "../views/pages/index.js";
 import { awaitsUser, openAsks } from "../views/pages/review.js";
 import { render, renderChrome, workersOf } from "../app.js";
@@ -74,25 +74,36 @@ const waitSince = it => { const th = (it && it.thread) || [];
   return it.updated || it.activity; };
 const waitMs = it => Math.max(0, Date.now() - (Date.parse(waitSince(it)) || Date.now()));
 const byAct = (a, b) => (b.activity || b.updated || "").localeCompare(a.activity || a.updated || "");
+/* r-improve-1217 P1: in a list of cards that wait on the user the urgent ones (紧急活动) come first, the rest in the usual order */
+const urgFirst = cmp => (a, b) => (b.category === "urgent") - (a.category === "urgent") || cmp(a, b);
 const byCreated = (a, b) => (b.created || "").localeCompare(a.created || "");
 
 // ---------- t-mobile-crash-state: slim polling (phone; desktop too since ri1107-P2) ----------
 // A slim done/archived card has no draft / versions (it.slim = 1). The drawer asks /api/item for the full card once; FULL keeps those
 // fields and every poll puts them back while the card's `updated` is unchanged (a changed card is fetched again on the next open).
-// An older server ignores ?slim=1 and sends full cards (no it.slim), so nothing here ever runs against it.
+// An older server ignores ?slim= and sends full cards (no it.slim), so nothing here ever runs against it.
+/* r-improve-1203 P4 (?slim=2): every card, open ones too, comes with the end of its thread only (it.thread_n = how many lines it has) and no
+   older drafts. FULL keeps the whole thread of a card you opened; each poll adds the new lines to it by id. A count that does not add up (more
+   new lines than a poll carries) leaves the card slim, and the open detail asks for it again. */
 const FULL = {}, FULLP = {};
 function rehydrate() {
   for (const it of ST.items || []) {
     const f = it.slim && FULL[it.id];
     if (!f) continue;
-    if (f.updated !== it.updated) { delete FULL[it.id]; continue; }
-    it.draft = f.draft; it.versions = f.versions; delete it.slim;
+    if (f.updated !== it.updated) { if (String(f.updated) < String(it.updated)) delete FULL[it.id]; continue; }   /* a copy newer than this poll waits for the next one */
+    if (it.thread_n != null) {
+      const tail = new Map((it.thread || []).map(e => [e.id, e])), th = f.thread.map(e => { const x = tail.get(e.id); if (x) tail.delete(e.id); return x || e; }), add = [...tail.values()];
+      if (th.length + add.length !== it.thread_n && !(!add.length && th.length > it.thread_n)) { delete FULL[it.id]; continue; }
+      it.thread = f.thread = th.concat(add); delete it.thread_n; delete it.thread_m; delete it.tf;
+    }
+    if (!("draft" in it)) it.draft = f.draft;
+    it.versions = f.versions; delete it.versions_n; delete it.slim;
   }
   srvLocal();   /* t-i18n-b */
 }
 function fullItem(id) {
   return FULLP[id] || (FULLP[id] = fetch("/api/item?id=" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null)
-    .then(f => { if (f) { FULL[id] = { updated: f.updated, draft: f.draft || "", versions: f.versions || [] }; rehydrate(); } return !!f; }, () => false)
+    .then(f => { if (f) { FULL[id] = { updated: f.updated, draft: f.draft || "", versions: f.versions || [], thread: f.thread || [] }; rehydrate(); } return !!f; }, () => false)
     .finally(() => { delete FULLP[id]; }));
 }
 // ---------- t-perf A: archived cards (done for 3+ days) are not in the poll. ST.meta.archive.ix = [[id, title, owner, date]] names them
@@ -260,7 +271,7 @@ function renderAfterMotion() {
 }
 async function pollOnce(force, wait, ctl) {
   try {
-    const qs = [REV != null && !force ? `rev=${REV}` : "", "slim=1", wait ? "wait=25" : ""].filter(Boolean).join("&");   // t-mobile-crash-state
+    const qs = [REV != null && !force ? `rev=${REV}` : "", "slim=2", wait ? "wait=25" : ""].filter(Boolean).join("&");   // t-mobile-crash-state
     const r = await fetch("/api/state" + (qs ? "?" + qs : ""), ctl ? { signal: ctl.signal } : undefined);
     var txt = await r.text(), j = JSON.parse(txt);
     if (!ST || UI.snap) await Promise.race([AVS.ready, new Promise(ok => setTimeout(ok, 400))]);   // ri1105-P1: first paint picks the small avatars
@@ -278,7 +289,7 @@ async function pollOnce(force, wait, ctl) {
     UI.fail = 0; UI.lastOk = Date.now(); if (j.same && ST && ST.meta) { ST.meta.inbox_unacked = j.meta.inbox_unacked; syncPaint(); }   // a full state repaints via renderHeader
     if (j.same) { ST.meta.inbox_unacked = j.meta.inbox_unacked; ST.meta.inbox_oldest = j.meta.inbox_oldest; ST.meta.avv = j.meta.avv; avvSeen(j.meta.avv); if (j.meta.hires) ST.meta.hires = j.meta.hires;   /* t-hire-celebration (welcome.js) */ if (back || wait || ++UI.tick % 12 === 0) renderChrome(); return "same"; }   // ri1105-P5: a long-poll "same" is ~25 s apart, so the chrome refreshes on each
     const wasSnap = UI.snap; UI.snap = 0;
-    histSet(j); ST = j; REV = j.meta.rev; rehydrate(); archMerge(); try { doneMailRead(); } catch (_) { } renderAfterMotion(); bootDone(); avsCheck(); avvSeen(j.meta.avv);   // t-avatar-live-refresh
+    histSet(j); ST = j; REV = j.meta.rev; rehydrate(); archMerge(); rdaApply(); try { doneMailRead(); } catch (_) { } renderAfterMotion(); bootDone(); avsCheck(); avvSeen(j.meta.avv);   // t-avatar-live-refresh
     if (wasSnap) syncPaint();
     snapSave(txt);
     return "full";
@@ -289,4 +300,4 @@ async function pollOnce(force, wait, ctl) {
   }
 }
 
-export { UI, ST, REV, idleDoing, busy, snzReplied, snzEnd, snoozed, onYouCard, onYou, schedItem, standing, queueOf, qBadge, grpOf, pauseL, idleL, ballOnYou, items, waitSince, waitMs, byAct, byCreated, FULL, FULLP, rehydrate, fullItem, ARCH, archIx, archKnown, archTitle, archFlag, archMerge, archItem, archAll, bootDone, SNAP, snapDb, snapSave, snapLoad, snapBoot, HIST, trimOf, chatBase, histSet, olderN, chatOlder, histAll, IXdirty, mailUnread, unreadM, mailAll, mailOlder, logsFor, LP, lpAbort, lpLoop, poll, pollOnce };
+export { UI, ST, REV, idleDoing, busy, snzReplied, snzEnd, snoozed, onYouCard, onYou, schedItem, standing, queueOf, qBadge, grpOf, pauseL, idleL, ballOnYou, items, waitSince, waitMs, byAct, urgFirst, byCreated, FULL, FULLP, rehydrate, fullItem, ARCH, archIx, archKnown, archTitle, archFlag, archMerge, archItem, archAll, bootDone, SNAP, snapDb, snapSave, snapLoad, snapBoot, HIST, trimOf, chatBase, histSet, olderN, chatOlder, histAll, IXdirty, mailUnread, unreadM, mailAll, mailOlder, logsFor, LP, lpAbort, lpLoop, poll, pollOnce };

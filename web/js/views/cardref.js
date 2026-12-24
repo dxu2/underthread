@@ -8,13 +8,27 @@
 import { grpLabel, rowLabel } from "../core/i18n.js";
 import { REV, ST, UI, archIx, byAct, grpOf, items } from "../core/store.js";
 import { agent, avatarUrl } from "../core/av.js";
+import { route } from "../core/router.js";
+import { toast } from "../core/ui.js";
 import { PHONE, navItem, openItem } from "./drawer.js";
 const idcMap = () => { if (!idcMap.m || idcMap.rev !== REV) { idcMap.m = new Map(((ST && ST.items) || []).map(i => [i.id, i]));
   for (const [id, title, owner] of archIx()) if (!idcMap.m.has(id)) idcMap.m.set(id, { id, title, owner, stage: "done", archived: true });   // t-perf A
   idcMap.rev = REV; } return idcMap.m; };
-const idcGo = c => { const id = c.dataset.idc; if (c.closest("#drawer") && UI.item) { if (id !== UI.item) navItem(id); }
+const idcGo = (c, id = c.dataset.idc) => { if ((c.closest("#drawer") || c.dataset.lbn) && UI.item) { if (id !== UI.item) navItem(id); }
   else if (PHONE.matches && document.body.dataset.mtab === "chat" && window.MRoute) MRoute({ item: id });   /* t-m-idchip-tap: the drawer lives in #main, which the phone chat screen covers; MRoute leaves the chat first (same path as a push tap) */
   else openItem(id); };
+/* t-md-card-links: a [text](#item=…) link from md.js. A card opens the way its chip does (back returns to where you were); #dm= / #rep= / #page= go through
+   route(). The address bar is left alone: a reload would open the card again, and a second tap on the same link would do nothing. */
+function linkGo(a) {
+  const m = /^#(item|dm|rep|page)=([\w.-]+)$/.exec(a.getAttribute("href") || ""), en = UI.lang === "en"; if (!m || !ST) return;
+  const [, k, v] = m, lb = a.closest("#lb");
+  if (lb) { const x = lb.querySelector(".lb-x"); a.dataset.lbn = 1; if (x) x.click(); return setTimeout(() => linkRun(a, k, v, en), 260); }   /* in the full-screen document viewer: close it first (as viewer.js does for its own card links) */
+  linkRun(a, k, v, en);
+}
+function linkRun(a, k, v, en) {
+  if (k === "item") return idcMap().has(v) ? idcGo(a, v) : toast(en ? `No card called ${v} here` : `没找到这张卡：${v}`, true);
+  if (route(`#${k}=${v}`, "link") === "no-agent") toast(en ? `No teammate called ${v} here` : `没找到这位队友：${v}`, true);
+}
 
 const HP = { el: null, ta: null, rows: [], sel: 0, at: -1, q: "" };
 const HP_TA = "#right .ch-comp textarea, #drawer .composer textarea";
@@ -67,6 +81,8 @@ function wireCardRef() {
     return `<span class="idc st-${esc(it.archived ? "archived" : grpOf(it))}" data-idc="${esc(id)}" role="link" tabindex="0" title="${esc(id + " · " + (it.title || "") + " · " + st)}">${a ? `<i class="idc-av" style="background-image:url('${avatarUrl(a)}')"></i>` : ""}<b>${esc(it.title || id)}</b><small>${esc(st)}</small></span>`;
   };
   document.addEventListener("click", e => {   // capture: a chip can sit inside rows / bubbles that have their own click handlers
+    const a = e.target.closest && e.target.closest("a.md-go");
+    if (a) { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); e.stopPropagation(); return linkGo(a); }   /* ⌘ / ctrl click: a new tab, as any link */
     const c = e.target.closest && e.target.closest("[data-idc]"); if (!c) return;
     e.preventDefault(); e.stopPropagation(); idcGo(c);
   }, true);
@@ -88,4 +104,4 @@ function wireCardRef() {
   if (window.visualViewport) visualViewport.addEventListener("resize", () => hpPlace());
 }
 
-export { idcMap, idcGo, HP, HP_TA, hpEl, hpClose, hpScan, hpDraw, hpPlace, hpPick, wireCardRef };
+export { idcMap, idcGo, linkGo, HP, HP_TA, hpEl, hpClose, hpScan, hpDraw, hpPlace, hpPick, wireCardRef };

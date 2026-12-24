@@ -51,9 +51,10 @@ html[data-theme="white"] #right .msg.me .mb::after { background: var(--bub-me); 
   font-size: var(--fs-12); font-weight: 600; letter-spacing: 0; color: var(--ink); background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-bf); backdrop-filter: var(--glass-bf); box-shadow: var(--glass-rim); }
 .rv-kind.sm { position: static; height: 20px; padding: 0 8px; margin-left: auto; font-size: var(--fs-11); background: none; box-shadow: inset 0 0 0 1px var(--line2); -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--ink2); }
 .rv-body { padding: 14px 16px 16px; }
+.rv-media + .rv-body .rv-kind.sm { display: none; }   /* on the picture instead; comes back when the picture could not load and is dropped */
 .rv-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: var(--fs-13); color: var(--dim); white-space: nowrap; }
 .rv-meta .av { width: 22px; height: 22px; flex: none; box-shadow: none; }
-.rv-meta b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.rv-meta b { flex: none; max-width: 9em; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }   /* r-improve-1211 P1: with the wait tag on more cards the category and date give way, not the name */
 .rv-meta span:not(.rv-kind) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rv-dot { flex: none; width: 8px; height: 8px; margin-left: -3px; border-radius: 50%; background: var(--dot); }
 .rv-card h3 { margin: 9px 0 6px; font-size: var(--fs-20); line-height: 1.3; font-weight: 600; letter-spacing: -.01em; color: var(--ink);

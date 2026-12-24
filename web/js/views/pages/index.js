@@ -8,12 +8,12 @@ import { CATS, PLAT, STAGES, ago, dayKey, grpLabel, rowLabel, rtTag, srvT, stage
 import { ST, UI, byAct, byCreated, grpOf, idleDoing, idleL, items, logsFor, mailAll, onYouCard } from "../../core/store.js";
 import { aduty, agent, agents, aname, atitle, av, hasArt, ringOnce } from "../../core/av.js";
 import { UE_ART, api, toast, utEmpty } from "../../core/ui.js";
-import { route } from "../../core/router.js";
+import { hashPage, route } from "../../core/router.js";
 import { autoFold, setChat } from "../chat.js";
 import { openItem, snzLine } from "../drawer.js";
 import { renderHeader, ruCard } from "../header.js";
 import { renderLeft } from "../left.js";
-import { homeCounts, logRows, logText, mailFiltered, mailGroups, mailPv, mailRep, mailRow, mbGroups, mbRow, newReplies, nrBlock, nrRead, renderMailbox, wkFrom } from "../mail.js";
+import { homeCounts, logRows, logText, mailFiltered, mailGroups, mailPv, mailRep, mailRow, mbGroups, mbRow, newReplies, nrBlock, nrRead, rdaStart, rdaTake, renderMailbox, wkFrom } from "../mail.js";
 import { MOBQ, card, lsSet, pageHead } from "./common.js";
 import { lookBtns } from "../rolelook.js";
 import { catPage, doneOpen, questsPage } from "./quests.js";
@@ -21,6 +21,17 @@ import { RV, askGroups, askGuard, decHead, decRow, decisions, grpHTML, nowBlock,
 import { ongoingPage, schedPage } from "./schedule.js";
 import { renderNotes, wireNotes } from "./notes.js";
 import { hooks, liveItem, wkAttr, wkFx, wkTag, workersOf } from "../../app.js";
+/* r-improve-1203 P4: a poll carries the text of the last few daily reports; an older one is fetched when you open it and kept until the page reloads */
+const REPF = {};
+function repFull(id) {
+  const en = UI.lang === "en", f = REPF[id] || (REPF[id] = { p: 1 });
+  if (f.p === 1) { f.p = 2;
+    fetch("/api/history?k=report&id=" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(j => { REPF[id] = j && j.report ? j.report : { err: 1 }; }, () => { REPF[id] = { err: 1 }; })
+      .then(() => { if (UI.page === "reports") renderPage(); }); }
+  if (f.err) { delete REPF[id]; return `<div class="empty" role="status">${en ? "This report did not load. Tap its title twice to try again." : "这份日报没加载出来。点两下标题再试一次。"}</div>`; }
+  return `<div class="empty" aria-busy="true">${en ? "Loading…" : "载入中…"}</div>`;
+}
+const HOME_N = 6;   /* r-improve-1216 P4: how many cards the phone home lists */
 const PAGES = {
   notes() { return renderNotes(); },   /* t-notes: keeps its own DOM (returns null); notes are files in local/notes/ */
   quests() { return questsPage(); },
@@ -37,9 +48,9 @@ const PAGES = {
     const hf = phoneLike ? (UI.hf || "review") : "review", wkc = wkFrom();   /* ri1107-P3: same 7 calendar days as the count */   // hf: set by the phone home strip's stat row
     const list = items().filter(i => i.id !== RV.pending && (hf === "week" ? (i.stage === "done" && i.closed && new Date(i.closed) > wkc) : hf === "review" ? onYouCard(i) : grpOf(i) === hf)).sort(UI.sort === "created" ? byCreated : byAct);
     const dec = hf === "review" ? decisions() : [];   // t-imp-p1
-    const decH = dec.length ? decHead(list.length, dec) : "", decR = dec.map(decRow).join(""), today = hf === "review" && !list.length ? todayBlock() : "";
-    const bar = (hf === "review" ? nrBlock() : "") + `<div class="ph-bar"><button data-sort="activity" class="${UI.sort === "activity" ? "on" : ""}">${t("by_activity")}</button>
-      <button data-sort="created" class="${UI.sort === "created" ? "on" : ""}"><span class="gl" aria-hidden="true">▼ </span>${t("by_created")}</button>
+    const decH = list.length + dec.length ? decHead(list, dec) : "", decR = dec.map(decRow).join(""), today = hf === "review" && !list.length ? todayBlock() : "";
+    const bar = (hf === "review" ? nrBlock() : "") + `<div class="ph-bar"><button data-sort="activity" class="${UI.sort === "activity" ? "on" : ""}">${t("by_cat_act")}</button>
+      <button data-sort="created" class="${UI.sort === "created" ? "on" : ""}"><span class="gl" aria-hidden="true">▼ </span>${t("by_cat_new")}</button>
       <span class="count">${hf === "review" ? (UI.lang === "en" ? "On you" : "等你拍板") : hf === "week" ? (UI.lang === "en" ? "Shipped · 7 days" : "近 7 天交付") : stageLabel(hf)} <b>${list.length + dec.length}</b></span></div>`;   // t-home-nobtn: the 切回 button is gone; ⌘K「首页样式」and #home=classic stay as the back door
     const sz = hf === "review" ? snzLine() : "";   // ri1103-P2
     /* t-ri1104-p5: phone (and app-style desktop) home with nothing to approve: one quiet line instead of the big empty block,
@@ -51,10 +62,18 @@ const PAGES = {
     let html = pageHead("review", bar) + sz;
     const mob = phoneLike, rowf = i => reviewRow(i, !!seen && fresh.includes(i)), wrap = h => `<div class="act-list">${h}</div>`;
     if (mob && hf === "review") {   // P5: one flat column of review cards (new first, then by category), no group headers; the category sits in each card's meta line
-      const rest = seen ? list.filter(i => !fresh.includes(i)) : list, cats = ["urgent", "main", "side", "daily", "ongoing"];
-      const ord = (seen ? fresh : []).concat(cats.flatMap(c => rest.filter(i => i.category === c)), rest.filter(i => !cats.includes(i.category)));
+      const rest = seen ? list.filter(i => !fresh.includes(i)) : list, cats = ["urgent", "main", "side", "daily", "ongoing"], isUg = i => i.category === "urgent";
+      const ord = (seen ? fresh : []).concat(cats.flatMap(c => rest.filter(i => i.category === c)), rest.filter(i => !cats.includes(i.category))).sort((a, b) => isUg(b) - isUg(a));   /* urgent before new, so the short list below always has them */
+      /* r-improve-1216 P4: only the first HOME_N entries (a same-question group = one entry), then one line that says
+         how many cards are left and opens 委托, where the same 等你拍板 list is complete. Every urgent card and every group is always in: 委托 has no
+         「全部 X」 row, so a group left out here could only be answered card by card. The counts above still count every card. */
+      const all = askGroups(ord), must = e => e.g || isUg(e.it), decU = dec.filter(isUg).length;
+      let q = Math.max(0, HOME_N - decU - all.filter(must).length);   /* places left for the others, in order */
+      const show = all.filter(e => must(e) || q-- > 0), decS = dec.slice(0, Math.max(decU, HOME_N - show.length));
+      const left = list.length + dec.length - show.reduce((n, e) => n + (e.g ? e.g.items.length : 1), 0) - decS.length, zh = UI.lang !== "en";
+      const more = left ? `<button type="button" class="df-row hm-more" data-go="quests"><span>${zh ? `还有 ${left} 张 · 去「委托」看全部` : `${left} more · see all in Quests`}</span><i aria-hidden="true">›</i></button>` : "";
       const rc = i => reviewCard(i, !!seen && fresh.includes(i));   /* t-ri1113-a P3: the same sweep question on 3+ cards = one group card */
-      return html + decH + `<div class="rv-list">${askGroups(ord).map(e => e.g ? grpHTML(e.g, "rv") + (e.g.open ? e.g.items.map(rc).join("") : "") : rc(e.it)).join("")}</div>` + decR + nowBlock();   // t-now-always
+      return html + decH + `<div class="rv-list">${show.map(e => e.g ? grpHTML(e.g, "rv") + (e.g.open ? e.g.items.map(rc).join("") : "") : rc(e.it)).join("")}</div>` + decS.map(decRow).join("") + more + nowBlock();   // t-now-always
     }
     if (fresh.length && seen) html += `<div class="grp-h"><b>${UI.lang === "en" ? "New" : "新到待批"}</b> · ${fresh.length}</div>` + wrap(fresh.map(rowf).join(""));
     const rest = seen ? list.filter(i => !fresh.includes(i)) : list;
@@ -94,9 +113,10 @@ const PAGES = {
     return pageHead("reports", bar) +
       (list.length ? list.map(r => {
         /* t-ri1110-a P5: a body that opens with its own 「# 日报 …」 line said the title twice; that line becomes the row title (keeps the weekday) */
+        if (r.slim && REPF[r.id] && REPF[r.id].body) r = REPF[r.id];
         const m = /^#\s+(日报[^\n]*)\n*/.exec(r.body || ""), head = m ? m[1].trim() : `${r.title} · ${r.date}`, body = m ? r.body.slice(m[0].length) : r.body;
         return `<div class="rep"><div class="rep-h" data-rep="${esc(r.id)}"><b>${esc(head)}</b><span class="dim">${whenH(r.t)}</span></div>
-        ${r.id === open ? `<div class="md" style="margin-top:10px">${md(body)}</div>` : ""}</div>`; }).join("") : `<div class="empty">${t("reports_empty", { t: "18:00" })}</div>`);
+        ${r.id === open ? (r.slim ? repFull(r.id) : `<div class="md" style="margin-top:10px">${md(body)}</div>`) : ""}</div>`; }).join("") : `<div class="empty">${t("reports_empty", { t: "18:00" })}</div>`);
   },
   channels() {
     const its = items().filter(i => i.stage !== "done" || new Date(i.closed || i.updated) > Date.now() - 14 * 864e5);
@@ -107,7 +127,7 @@ const PAGES = {
       (none.length ? `<div class="grp-h"><b>${t("ch_none")}</b> · ${none.length}</div>` + none.map(card).join("") : "");
   },
   docs() {
-    if (!UI.docs) { fetch("/api/docs").then(r => r.json()).then(d => { UI.docs = d; renderPage(); }); return pageHead("docs"); }
+    if (!UI.docs) { fetch("/api/docs").then(r => r.json()).then(d => { UI.docs = d; renderPage(); }).catch(() => { });   /* cut off by a reload or no connection: the next render asks again */ return pageHead("docs"); }
     const groups = {}; for (const d of UI.docs) (groups[d.group] = groups[d.group] || []).push(d);
     /* t-phone-docs: phones stack the panes, so the text landed under the long list. .has-doc hides the list there (mobile.css) and
        .doc-back returns to it; on desk the back button is hidden and both panes stay. */
@@ -139,14 +159,14 @@ function rosterPage() {
   return pageHead("crew") + lead + `<div class="roster">${all.map(a => {
 
       const mine = items().filter(i => i.owner === a.id);
-      const done = mine.filter(i => i.stage === "done"), first = done.filter(i => !i.rejects).length;
+      const done = mine.filter(i => i.stage === "done"), arc = (((ST.meta || {}).archive || {}).by || {})[a.id] || [0, 0], nDone = done.length + arc[0], first = done.filter(i => !i.rejects).length + arc[1];   /* r-improve-1212 P1: older done cards sit in archive.json and count too */
       const adopted = ls.filter(l => l.agent === a.id && l.status === "adopted").length;
       const pend = ls.filter(l => l.agent === a.id && l.status === "pending");
       const cur = liveItem(a);   // t-now-closed: a closed card is not "current"
       return `<div class="rc frame ${a.enabled === false ? "disabled" : ""}">${hasArt(a, "jpg") || !(ST.meta && ST.meta.art) ? `<img class="rc-art" src="/static/art/${esc(a.id)}.jpg?v=1" alt="" width="560" height="840" loading="lazy" decoding="async" onerror="this.remove()">` : ""}<div class="rc-h">${av(a, "lg")}<div><div class="nm">${esc(aname(a))}</div><div class="ti">${esc(atitle(a))} · <span class="mono">${esc(a.agent_name || (UI.lang === "en" ? "main session" : "主会话"))}</span></div></div></div>
         <div class="du">${esc(aduty(a))}</div>
         <div class="now">${a.status === "working" ? `<span style="color:var(--accent)">▶ ${t("working")}</span> ${esc(a.activity || "")} ${cur ? `· <a data-item="${esc(cur.id)}" href="#">${esc(cur.title)}</a>` : ""}` : `<span class="dim">${t(a.status || "idle")} ${a.last_seen ? "· " + ago(a.last_seen) : ""}</span>`}</div>
-        <div class="stats"><div><b>${done.length}</b><small>${t("closed")}</small></div><div><b>${done.length ? Math.round(first / done.length * 100) + "%" : "—"}</b><small>${t("first_pass")}</small></div><div><b>${adopted}</b><small>${t("adopted")}</small></div></div>
+        <div class="stats"><div><b>${nDone}</b><small>${t("closed")}</small></div><div><b>${nDone ? Math.round(first / nDone * 100) + "%" : "—"}</b><small>${t("first_pass")}</small></div><div><b>${adopted}</b><small>${t("adopted")}</small></div></div>
         ${rcLinks(a)}
         ${rcTasks(a, mine)}
         ${pend.length ? `<div class="dim" style="font-size:12px;margin-top:6px"><a href="#" data-ui12go="review">${UI.lang === "en" ? `${pend.length} rule proposal(s) → Review page` : `${pend.length} 条规则提议 → 在「审核」页处理`}</a></div>` : ""}
@@ -214,7 +234,7 @@ function renderPage(scrollTop) {
       HomeD.render(ob, { agents: agents(), counts: homeCounts() });
     } else { ob.hidden = true; ob.dataset.hv = ""; ob.innerHTML = ""; }
   } else { ob.hidden = true; ob.innerHTML = ""; }
-  if (!PAGES[UI.page] && !CATS.includes(UI.page)) UI.page = "review";   /* t-oss-secreview P0: an unknown page key (a crafted #page= link, an old saved value) lands on 首页 */
+  if (!PAGES[UI.page] && !CATS.includes(UI.page)) { UI.page = "review"; LS.set("page", "review"); hashPage("review"); renderLeft(); }   /* t-oss-secreview P0: an unknown page key (a crafted #page= link, an old saved value) lands on 首页; r-improve-1127 P5: the rail and the address follow */
   const html = (PAGES[UI.page] || (() => catPage(UI.page)))();
   if (html != null) {   // t-imp29-p4: a page may return null to keep its DOM (the asset library keeps scroll, focus and loaded thumbs across polls)
     // t-home-flicker (11-03): every state rev (any chat message) re-renders; on the phone / app-style home an unchanged page keeps its DOM, so the
@@ -249,7 +269,7 @@ function wirePages2() {
   document.addEventListener("click", e => {
     const s = e.target.closest("[data-sort]"); if (s) { UI.sort = s.dataset.sort; LS.set("sort", UI.sort); renderPage(); }
     const nr = e.target.closest("[data-nr]"); if (nr) { openItem(nr.dataset.nr); return; }   // t-home-newreplies
-    if (e.target.closest("[data-nr-all]")) { nrRead(newReplies().flatMap(g => g.ms.map(m => m.id))); renderPage(); renderLeft(); }
+    if (e.target.closest("[data-nr-all]")) rdaStart(newReplies().flatMap(g => g.ms.map(m => m.id)));
     if (e.target.closest("[data-board-all]")) { UI.boardAll = true; renderPage(); }
     const df = e.target.closest("[data-donefold]"); if (df) { lsSet("rt.doneOpen." + df.dataset.donefold, !doneOpen(df.dataset.donefold)); renderPage(); }   // t-done-fold
     const lf = e.target.closest("[data-logf]"); if (lf) { UI.logAgent = lf.dataset.logf; renderPage(); }
@@ -262,11 +282,12 @@ function wirePages2() {
     const ls = e.target.closest("[data-lesson]"); if (ls) api("lesson", { id: ls.dataset.lesson, decision: ls.dataset.d });
     /* t-phone-filter-row v2: a pick inside the page's 1.4 s entrance (.enter, fx.js) would replay it on the rebuilt row (opacity 0 -> 1 under the sliding pill): end it first */
     const mf = e.target.closest("[data-mailf]"); if (mf) { UI.mailFilter = mf.dataset.mailf; const pb = $("#pagebody"); if (pb) pb.classList.remove("enter"); renderPage(); renderMailbox(); }
-    if (e.target.closest("[data-mailall]")) api("mail_read", { all: true });
+    if (e.target.closest("[data-mailall]")) rdaStart();   /* r-improve-1209 P1: held 4.5 s with 撤销 */
     const ml = e.target.closest("[data-mail]");
     if (ml) {
       const m = mailAll().find(x => x.id === ml.dataset.mail); if (!m) return;
-      api("mail_read", { ids: ml.dataset.mailids ? ml.dataset.mailids.split(",") : [m.id] });
+      const mids = ml.dataset.mailids ? ml.dataset.mailids.split(",") : [m.id]; rdaTake(mids);
+      api("mail_read", { ids: mids });
       const rep = mailRep(m);   /* t-ri1114-a P1: a 日报 letter opens that report, not the manager DM */
       if (m.item) openItem(m.item); else if (rep) route(new URLSearchParams("rep=" + rep)); else if (m.agent) setChat(m.agent);
     }

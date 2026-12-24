@@ -7,6 +7,7 @@ import mimetypes
 import os
 import re
 import socket
+import struct
 import sys
 import threading
 import time
@@ -138,7 +139,13 @@ class H(BaseHTTPRequestHandler):
             self.connection.settimeout(KEEPALIVE_IDLE)
         except OSError:
             pass
+        self.raw_requestline = None
         super().handle_one_request()
+        # r-improve-1219 P1: still None = the wait for the next request timed out, so this is the idle close and nothing is in flight.
+        # Closing it with a FIN leaves the port pair in TIME_WAIT for 30 s on this side, one per idle connection; a browser that comes
+        # back on the same port can have its SYN dropped, and a pile of them uses up the machine's ports. The server class resets it instead.
+        if self.close_connection and self.raw_requestline is None:
+            self.server.idle_close(self.request)
 
     def parse_request(self):
         ok = super().parse_request()
@@ -428,14 +435,30 @@ class H(BaseHTTPRequestHandler):
             self._send(500, {"error": "server error"})
 
 
+def _unsent(sock):
+    """Bytes written to the socket that the other side has not acknowledged; None = this system can't tell (then the close is a normal one)."""
+    try:
+        if sys.platform == "darwin":
+            return sock.getsockopt(socket.SOL_SOCKET, 0x1024)   # SO_NWRITE
+        import fcntl
+        import termios
+        return struct.unpack("i", fcntl.ioctl(sock.fileno(), termios.TIOCOUTQ, b"\0" * 4))[0]
+    except (ImportError, AttributeError, OSError):
+        return None
+
+
 class QuietServer(ThreadingHTTPServer):
     """t-ri1106-b (r-improve-1106 P2): a phone or browser dropping an idle keep-alive connection raised BrokenPipe / ConnectionReset /
     ConnectionAborted inside socketserver, which printed a ~30-line traceback each time (45% of logs/server.log on 11-06).
     Those are now only counted, and one line per hour sums them up: "[time] conn: N client disconnects in the last hour".
     Every other exception still goes to the stock handle_error (full traceback ending in "XxxError: ...")."""
     QUIET = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+    # r-improve-1219 P1: socketserver's default is 5 waiting connections. A page load from two devices, or one slow moment, fills that; macOS then
+    # drops the next SYNs without a word and the client retries after 1, 2, 4 … s, which looks like a board that hangs with an idle server.
+    request_queue_size = 128
 
     def __init__(self, *a, **k):
+        self._idle = set()   # sockets whose idle time ran out (see H.handle_one_request)
         super().__init__(*a, **k)
         self._qlock = threading.Lock()
         self._qn = 0
@@ -461,3 +484,20 @@ class QuietServer(ThreadingHTTPServer):
                 return
             n, self._qn, self._qt = self._qn, 0, now
         print(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] conn: {n} client disconnects in the last hour", flush=True)
+
+    def idle_close(self, request):
+        """r-improve-1219 P1: close this idle connection with a reset (SO_LINGER 1, 0), which leaves no TIME_WAIT. Every other close is as before.
+        A reset throws away what the other side has not taken yet (a phone on a slow line, the end of a picture), so only when nothing is left to send."""
+        if _unsent(request) != 0:
+            return
+        try:
+            request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        except OSError:
+            return
+        self._idle.add(request)
+
+    def shutdown_request(self, request):
+        if request in self._idle:   # no shutdown() first: it would send the FIN this is about
+            self._idle.discard(request)
+            return self.close_request(request)
+        super().shutdown_request(request)

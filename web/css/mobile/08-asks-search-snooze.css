@@ -65,7 +65,7 @@ html[data-theme] #modal .mdl { background: var(--glass-panel); -webkit-backdrop-
 html[data-theme] #modal .mdl .foot { background: linear-gradient(to top, var(--glass-solid) 62%, transparent); }
 html[data-theme] #toast { background: var(--glass-panel); -webkit-backdrop-filter: var(--glass-bf); backdrop-filter: var(--glass-bf); border: 1px solid var(--glass-line);
   box-shadow: var(--glass-rim), var(--glass-shadow); border-radius: 22px; padding: 10px 20px; text-shadow: none; color: var(--ink); letter-spacing: .04em; }
-html[data-theme] #toast.err { color: var(--urgent); }
+html[data-theme] #toast.err { color: var(--urgent); background: var(--glass-panel); }   /* t-md-card-links: the white theme's red fill (08-white-theme.css) won over the glass: red text on red */
 /* ③ cold-start skeleton: drawn over the empty app until the first /api/state answer (app.js bootDone removes it) */
 #boot-sk { display: block; position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 60px); z-index: 1; }
 
@@ -119,6 +119,18 @@ html.vt-run #drawer, html.vt-run #page { transition: none !important; }
 .aru-in .rv-u-tx { white-space: normal; font-size: var(--fs-13); line-height: 1.35; }
 .aru-in .rv-u-tx b { display: block; margin: 0; font-size: var(--fs-14); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aru-in button { height: 38px; padding: 0 18px; border-radius: 19px; }
+/* r-improve-1213 P3: on list cards 「还有 N 题 ›」 follows 「其他…」 in the chip row and wraps like one more chip */
+.ask-row.ri14-clamp .ask-tail { display: contents; }
+.ask-row.ri14-clamp .ask-tail .ri14-more { margin: 0; }
+/* r-improve-1220 P5: the undo row in the place of those two chips (review.js arSwap); the card's height does not change */
+.ask-opts.aru-swap { position: relative; }
+.ask-opts.aru-swap .ask-tail > * { visibility: hidden; }
+.aru-in.swap { position: absolute; margin: 0; min-height: 0; box-sizing: border-box; padding: 0 3px 2px 14px; gap: 8px; border-radius: 999px; overflow: visible; }
+.aru-in.swap .rv-u-tx { font-size: 0; }   /* the countdown words go; the shrinking line stays */
+.aru-in.swap button { position: relative; height: calc(100% - 4px); padding: 0 14px; font-size: var(--fs-13); }
+.aru-in.swap button::before { content: ""; position: absolute; inset: -8px -6px; }
+.aru-in.swap.tight { padding: 0 2px 2px; }
+.aru-in.swap.tight .rv-u-tx { display: none; }
 .sec-h .ask-allrec { height: 32px; font-size: var(--fs-14); }
 
 /* t-draft-keep: restored-draft line in the phone dock, and the [草稿] marker in the chat list */

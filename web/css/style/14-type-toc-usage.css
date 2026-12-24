@@ -110,6 +110,10 @@ html[data-home="widgets"] .wg-tg.snz { background: var(--accent-soft); color: va
 .snz-o b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .snz-o span { flex: none; font-size: var(--fs-12); color: var(--dim); font-variant-numeric: tabular-nums; }
 .snz-o.un b { color: var(--warn); }
+/* r-improve-1217 P4: opened with a finger or the mouse, the first line has the focus (arrow keys work at once) but no ring: it read as "already picked". The first key brings the ring back */
+html .snz-wrap.snz-tap .snz-pop .snz-o:focus-visible { outline: none !important; }
+.snz-wrap.snz-tap .snz-o:focus-visible:not(:hover) { background: transparent; }
+html .snz-wrap:not(.snz-tap) .snz-pop .snz-o:focus { outline: 2px solid var(--accent-line, var(--glow)); }   /* Safari does not always call a focus set by script :focus-visible */
 .snz-cus { display: flex; gap: 6px; padding: 2px 10px 8px; }
 .snz-cus[hidden] { display: none; }
 .snz-cus input { flex: 1; min-width: 0; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg2); color: var(--ink); font: var(--fs-13) var(--f-sys); }

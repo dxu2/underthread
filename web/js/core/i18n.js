@@ -7,6 +7,7 @@
 import { ST, UI, busy, grpOf, idleDoing, idleL, pauseL, snoozed } from "./store.js";
 import { agent, aname } from "./av.js";
 import { routineOf, snzText } from "../views/drawer.js";
+import { onYouKind } from "../views/pages/review.js";
 import { render } from "../app.js";
 const T = {
   zh: { quests: "委托", all_quests: "全部", search_ph: "搜索条目和对话",
@@ -15,7 +16,7 @@ const T = {
     pipe: "制作线", board: "委托板", logs: "日志", reports: "报告", channels: "频道", studio: "制作", notes: "笔记", market: "招聘市场", crew: "团队", docs: "文档", assets: "素材", roles: "角色", mail: "信箱",
     today: "今日日程", meetings: "个", team: "TEAM", stamina: "体力", updated: "更新于",
     todo: "待办", doing: "进行中", review_s: "待你审核", waiting: "等别人", done: "完成",
-    plan: "待拍板", deliverable: "待验收", question: "待回答", task: "任务",
+    plan: "方案", deliverable: "待验收", question: "问题", task: "任务",
     approve: "批准", reject: "驳回", complete: "完成", reopen: "重开", archive: "归档",
     owner: "负责", category: "分类", stage: "阶段", platforms: "平台", due: "截止",
     draft: "草稿", confidence: "把握度", evidence: "证据", links: "链接", attachments: "附件", thread: "动态", older: "较早版本",
@@ -26,7 +27,7 @@ const T = {
     send_to: "发给", jump_top: "顶部", jump_new: "最新", expand: "展开全文", collapse: "收起", owner_tag: "负责人",
     k_plan: "方案", k_deliverable: "交付", k_question: "提问", k_task: "草稿",
     online: "在线", offline: "离线", working: "在忙", idle: "空闲",   /* r-improve-1126 P5: one word pair everywhere (was 执行中 / 待机) */
-    by_activity: "按最新动态", by_created: "最新创建", pending: "待审核",
+    by_activity: "按最新动态", by_created: "最新创建", by_cat_act: "按分类 · 最新动态", by_cat_new: "按分类 · 最新创建", pending: "待审核",
     empty_review: "没有等你审核的东西。去喝杯水。", empty_ok: "没有等你拍板的 · 去喝杯水", empty: "这里是空的。", empty_mail: "没有新动态", mail_thread: "{n} 条",
     wake: "唤醒管家", refresh_usage: "刷新用量", settings: "设置", write_report: "日报", report_req: "现在就要一份", report_next: "今天的日报 {t} 自动出", report_asked: "已告诉管家，写好就出现在这页", theme: "主题",
     cancel: "取消",
@@ -56,7 +57,7 @@ const T = {
     pipe: "Pipeline", board: "Board", logs: "Log", reports: "Reports", channels: "Channels", studio: "Studio", notes: "Notes", market: "Hiring", crew: "Team", docs: "Docs", assets: "Assets", roles: "Roster", mail: "Mailbox",
     today: "Today", meetings: "", team: "TEAM", stamina: "Stamina", updated: "updated",
     todo: "To do", doing: "In progress", review_s: "Your review", waiting: "Waiting", done: "Done",
-    plan: "Decide", deliverable: "To accept", question: "Answer", task: "Task",
+    plan: "Plan", deliverable: "Review", question: "Question", task: "Task",
     approve: "Approve", reject: "Reject", complete: "Done", reopen: "Reopen", archive: "Archive",
     owner: "Owner", category: "Category", stage: "Stage", platforms: "Platforms", due: "Due",
     draft: "Draft", confidence: "Confidence", evidence: "Evidence", links: "Links", attachments: "Files", thread: "Thread", older: "Older drafts",
@@ -67,7 +68,7 @@ const T = {
     send_to: "To", jump_top: "Top", jump_new: "Latest", expand: "Show all", collapse: "Collapse", owner_tag: "owner",
     k_plan: "Plan", k_deliverable: "Deliverable", k_question: "Question", k_task: "Draft",
     online: "online", offline: "offline", working: "busy", idle: "idle",
-    by_activity: "Latest activity", by_created: "Newest", pending: "Pending",
+    by_activity: "Latest activity", by_created: "Newest", by_cat_act: "By type · latest", by_cat_new: "By type · newest", pending: "Pending",
     empty_review: "Nothing waiting on you.", empty_ok: "Nothing waiting on you", empty: "Nothing here.", empty_mail: "Nothing new", mail_thread: "{n}",
     wake: "Ping manager", refresh_usage: "Refresh usage", settings: "Settings", write_report: "Report", report_req: "Get one now", report_next: "Today's report comes by itself at {t}", report_asked: "Told the manager; it shows up on this page when written", theme: "Theme",
     cancel: "Cancel",
@@ -106,8 +107,10 @@ const PLAT = new Proxy({}, {  // platform names follow the UI language
 const stageLabel = s => t(s === "review" ? "review_s" : s);
 // t-routine-btn: a routine's main card says 「暂停」 only when the routine is really paused; running, idle between runs, it says 每天 HH:MM
 const rtTag = i => { const r = i && i.stage !== "done" && !busy(i) && routineOf(i); return !r ? null : r.paused ? pauseL() : r.time ? (UI.lang === "en" ? `Daily ${r.time}` : `每天 ${r.time}`) : null; };
-const stateTag = i => rtTag(i) || (idleDoing(i) ? idleL(i) : stageLabel(i.stage));   // r-improve-1126 P2: one state word for list cards, the detail header, ⌘K and phone search
-const rowLabel = i => rtTag(i) || (snoozed(i) ? (UI.lang === "en" ? "Later · " : "稍后 · ") + snzText(i) : idleDoing(i) ? idleL(i) : grpLabel(grpOf(i)));
+/* r-improve-1218 P1: a card on the user says what it wants (方案 / 问题 / 待验收) here too, before its schedule or stage words */
+const youTag = i => { const k = onYouKind(i); return k && t(k); };
+const stateTag = i => youTag(i) || rtTag(i) || (idleDoing(i) ? idleL(i) : stageLabel(i.stage));   // r-improve-1126 P2: one state word for list cards, the detail header, ⌘K and phone search
+const rowLabel = i => (snoozed(i) ? "" : youTag(i)) || rtTag(i) || (snoozed(i) ? (UI.lang === "en" ? "Later · " : "稍后 · ") + snzText(i) : idleDoing(i) ? idleL(i) : grpLabel(grpOf(i)));
 const grpLabel = s => s === "review" ? (UI.lang === "en" ? "On you" : "等你拍板") : stageLabel(s);
 
 // ---------- helpers ----------
@@ -288,7 +291,7 @@ function srvLocal() {
     if (it.summary !== ss) it.summary = ss;
     /* t-i18n-c: cards that ship English beside the stored Chinese (state.example.json's sample cards): draft until a real version lands */
     for (const k of ["draft", "confidence_note", "evidence", "tags"]) {
-      if (it[k + "_en"] == null || (k === "draft" && (it.versions || []).length)) continue;
+      if (it[k + "_en"] == null || (k === "draft" && ((it.versions || []).length || it.versions_n))) continue;
       if (!("_z_" + k in it)) it["_z_" + k] = it[k];
       it[k] = en ? it[k + "_en"] : it["_z_" + k];
     }

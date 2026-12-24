@@ -6,12 +6,13 @@ import { $ } from "../core/util.js";
 import { agoH, rowLabel, srvT, stageLabel, t, titleEn, whenH, whoName } from "../core/i18n.js";
 import { ST, UI, archIx, archTitle, busy, grpOf, items, mailAll, mailOlder, mailUnread, unreadM, onYou, onYouCard, snoozed, waitSince } from "../core/store.js";
 import { agent, aname, av } from "../core/av.js";
-import { api, postAct, utEmpty } from "../core/ui.js";
+import { api, postAct, toast, utEmpty } from "../core/ui.js";
 import { go } from "../core/router.js";
 import { chatList } from "./chat.js";
 import { MOBQ, actRow } from "./pages/common.js";
-import { RV, askGuard, awaitsUser } from "./pages/review.js";
-import { workersOf } from "../app.js";
+import { RV, arCommit, askGuard, awaitsUser, grpCommit, rvCommit } from "./pages/review.js";
+import { schDelCommit } from "./pages/schedule.js";
+import { render, workersOf } from "../app.js";
 function mailGroups(list) {   // newest first in, newest first out; entries of one item (or one agent's direct replies) fold into one row
   const gs = [], by = {};
   for (const m of list) {
@@ -198,8 +199,8 @@ function nrBlock() {
   const zh = UI.lang !== "en", n = g.length, shown = g.slice(0, 4);   // t-review-unread: n = cards, the same unit as the badges
   return `<div class="nr"><div class="nr-h"><b>${zh ? "新回复" : "New replies"}</b><small>${n}</small><span class="sp"></span><button class="nr-all" data-nr-all>${zh ? "全部标为已读" : "Mark all read"}</button></div>` +
     shown.map(({ it, ms }) => { const m = ms[ms.length - 1], a = agent(m.agent);
-      return `<div class="nr-r" role="link" tabindex="0" data-nr="${esc(it.id)}">${av(a)}${ms.length > 1 ? `<span class="nr-n">${ms.length}</span>` : ""}<b>${esc(aname(a))} <i>· ${esc(sansName(it.title, aname(a)))}</i></b><time>${agoH(m.t)}</time><p>${esc(nrFirst(m.text, a))}</p><i class="nr-dot"></i></div>`; }).join("") +
-    (g.length > shown.length ? `<button class="nr-more" data-h="mail">${zh ? `还有 ${g.length - shown.length} 张卡有新回复 · 去信箱` : `${g.length - shown.length} more cards · open mailbox`}</button>` : "") + `</div>`;
+      return `<div class="nr-r" role="link" tabindex="0" data-nr="${esc(it.id)}">${av(a)}${ms.length > 1 ? `<span class="nr-n">${ms.length}</span>` : ""}<b>${esc(aname(a))} <i>· ${esc(sansName(it.title, aname(a)))}</i></b><time>${agoH(m.t)}</time><p>${esc(nrFirst(m.text, a))}</p></div>`; }).join("") +
+    (g.length > shown.length ? `<button class="nr-more" data-h="mail" data-mbf="unread">${zh ? `还有 ${g.length - shown.length} 张卡有新回复 · 去信箱` : `${g.length - shown.length} more cards · open mailbox`}</button>` : "") + `</div>`;
 }
 // r-improve-1102 P3: read marks shared through the server. A chat / DM message is mirrored into the mailbox (kind reply, no card); reading the thread
 // on any device marks those mails read, and a thread counts as read up to the newest mirrored mail that is read. Opening a card reads all of its
@@ -214,17 +215,70 @@ const seenOf = id => { const a = (UI.seen || {})["chat." + id] || "", b = srvSee
 const unreadOf = id => { const s = seenOf(id); return chatList(id).filter(m => m.who !== "me" && m.t > s).length; };
 const unreadTag = n => n > 99 ? "99+" : String(n);
 function chatMailRead(id, upto) {
-  const ids = chatMail(id).filter(m => !m.read && m.t <= upto).map(m => m.id); if (ids.length) nrRead(ids);
+  const ids = chatMail(id).filter(m => (!m.read || rdaHeld(m.id)) && m.t <= upto).map(m => m.id); if (ids.length) nrRead(ids);
   if (upto && ST.meta && upto > chatSeenSrv(id)) { (ST.meta.chat_seen = ST.meta.chat_seen || {})[id] = upto; postAct("chat_seen", { agent: id, t: upto }).catch(() => { }); }   /* t-ri1113-a P1: local first, the next poll brings the server copy; postAct = no error toast, no extra poll */
 }
-function itemMailRead(id) { const ids = (ST.mail || []).filter(m => !m.read && m.item === id).map(m => m.id); if (ids.length) nrRead(ids); }
+function itemMailRead(id) { const ids = (ST.mail || []).filter(m => (!m.read || rdaHeld(m.id)) && m.item === id).map(m => m.id); if (ids.length) nrRead(ids); }
 function doneMailRead() {
   const done = new Set((ST.items || []).filter(i => i.stage === "done" || i.archived).map(i => i.id)); archIx().forEach(x => done.add(x[0]));   // t-perf A
   const ids = (ST.mail || []).filter(m => !m.read && m.item && done.has(m.item)).map(m => m.id); if (ids.length) nrRead(ids);
 }
-function nrRead(ids) { if (!ids.length) return; let k = 0; (ST.mail || []).forEach(m => { if (ids.includes(m.id)) { if (!m.read) k++; m.read = true; } }); if (k && ST.meta && ST.meta.mail_unread != null) ST.meta.mail_unread = Math.max(0, ST.meta.mail_unread - k); api("mail_read", { ids }).catch(() => { }); }   /* ri1105-P4: the pill count drops at once too */
+function nrRead(ids) { if (!ids.length) return; rdaTake(ids); let k = 0; (ST.mail || []).forEach(m => { if (ids.includes(m.id)) { if (!m.read) k++; m.read = true; } }); if (k && ST.meta && ST.meta.mail_unread != null) ST.meta.mail_unread = Math.max(0, ST.meta.mail_unread - k); api("mail_read", { ids }).catch(() => { }); }   /* ri1105-P4: the pill count drops at once too */
+/* r-improve-1209 P1: 「全部已读」 (mailbox, 信箱 page, 动态, 首页 新回复) is held for 4.5 s behind an undo pill. The letters turn read here at once; the server hears of it
+   only when the hold ends, and only of the letters that were unread at the tap (one that arrives meanwhile stays unread).
+   held = undo still possible, fly = sent, waiting for the server; every fresh state from a poll is painted over with both until then (rdaApply, core/store.js). */
+const RDA = { held: null, fly: new Set(), timer: 0 }, RDA_HOLD = 4500;
+const rdaHeld = id => !!RDA.held && RDA.held.has(id);
+function rdaMark(ids, read) {   // flip letters locally; the unread number moves with them
+  let k = 0;
+  (ST.mail || []).forEach(m => { if (!ids.has(m.id) || !!m.read === read) return; if (m.kind !== "remind") k++; m.read = read; });
+  if (k && ST.meta && ST.meta.mail_unread != null) ST.meta.mail_unread = Math.max(0, ST.meta.mail_unread + (read ? -k : k));
+}
+function rdaApply() {
+  if (!RDA.held && !RDA.fly.size) return;
+  if (RDA.held) { const un = new Set((ST.mail || []).filter(m => !m.read).map(m => m.id)); RDA.held.forEach(id => { if (!un.has(id)) RDA.held.delete(id); }); rdaMark(RDA.held, true); }   /* read on another device meanwhile: not ours to undo */
+  rdaMark(RDA.fly, true);
+}
+function rdaStart(ids) {
+  rvCommit(); arCommit(); grpCommit(); schDelCommit(); rdaCommit();   /* one undo pill at a time: whatever is held elsewhere goes out now */
+  const zh = UI.lang !== "en", un = (ST.mail || []).filter(m => !m.read && (!ids || ids.includes(m.id))), n = un.filter(unreadM).length;
+  if (!un.length) { toast(zh ? "没有未读的了" : "Nothing unread"); return; }
+  RDA.held = new Set(un.map(m => m.id)); rdaMark(RDA.held, true); render();
+  let b = document.getElementById("rda-undo");
+  if (!b) { b = document.createElement("div"); b.id = "rda-undo"; b.setAttribute("role", "status"); b.hidden = true; document.body.appendChild(b); }
+  b.innerHTML = `<span class="rv-u-tx"><b>${zh ? "全部已读" : "All read"}</b>${zh ? `${n} 条` : `${n} letter${n === 1 ? "" : "s"}`}</span><button type="button" data-rda-undo>${zh ? "撤销" : "Undo"}</button><i class="rv-u-bar" style="--hold:${RDA_HOLD}ms"></i>`;
+  clearTimeout(b._h); b.hidden = false; void b.offsetWidth; b.classList.add("on");
+  RDA.timer = setTimeout(() => rdaCommit(), RDA_HOLD);
+}
+function rdaEnd() {
+  const ids = RDA.held; clearTimeout(RDA.timer); RDA.held = null;
+  const b = document.getElementById("rda-undo"); if (b && !b.hidden) { b.classList.remove("on"); clearTimeout(b._h); b._h = setTimeout(() => { b.hidden = true; }, 260); }
+  return ids;
+}
+function rdaTake(ids) { if (!RDA.held) return; ids.forEach(id => RDA.held.delete(id)); if (!RDA.held.size) rdaEnd(); }   /* a letter opened during the hold is read for good: undo leaves it alone */
+function rdaCommit(keepalive) {
+  if (!RDA.held) return;
+  const ids = rdaEnd(), list = [...ids]; if (!list.length) return;
+  if (keepalive) { try { fetch("/api/action", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "mail_read", ids: list }) }); } catch (e) { } return; }
+  list.forEach(id => RDA.fly.add(id));
+  api("mail_read", { ids: list }).then(() => list.forEach(id => RDA.fly.delete(id)), () => { list.forEach(id => RDA.fly.delete(id)); rdaMark(ids, false); render(); });   /* not sent: they are unread again (api() said why) */
+}
+function rdaUndo() { const ids = rdaEnd(); if (!ids) return; rdaMark(ids, false); render(); toast(UI.lang === "en" ? "Restored" : "已撤销"); }
 
+/* r-improve-1208 P4: 「还有 N 张卡 · 去信箱」 under 新回复 (data-mbf) opens the mailbox on 未读, where those replies are. Every other way in (the top icon, the
+   动态 tab, 查看全部) goes back to 全部 if the filter was set by that link; a filter the user picked by hand stays as it was. Capture: before the page draws. */
+let mbAuto = false;
+function mbFrom(e) {
+  if (!e.target.closest) return;
+  if (e.target.closest("[data-mailf]")) { mbAuto = false; return; }
+  const m = e.target.closest('[data-h="mail"], [data-go="mail"], [data-mbfull], #tabbar button[data-k="activity"]'); if (!m) return;
+  if (m.dataset.mbf) { UI.mailFilter = m.dataset.mbf; mbAuto = true; }
+  else if (mbAuto) { UI.mailFilter = "all"; mbAuto = false; }
+}
 function wireMail() {
+  document.addEventListener("click", mbFrom, true);
+  document.addEventListener("click", e => { if (e.target.closest("[data-rda-undo]")) { e.stopPropagation(); rdaUndo(); } });
+  addEventListener("pagehide", () => rdaCommit(true));   /* the app goes away during the hold: it still lands */
   document.addEventListener("click", e => {
     const a = e.target.closest("[data-arch]"); if (a) { e.stopPropagation(); api("archive", { item: a.dataset.arch }); }
     const d = e.target.closest("[data-quickdone]"); if (d) { e.stopPropagation(); const qid = d.dataset.quickdone; askGuard(qid, "done", skip => api("done", { item: qid, skip_asks: skip || undefined })); }
@@ -240,4 +294,4 @@ function wireMail2() {
   });
 }
 
-export { sansName, mailGroups, tablePv, mailPv, sumPv, LOG_ZH, logText, logRows, REV_MAIL, cardLine, mailRep, mailRow, mailFiltered, MB, mailboxEls, mbGroups, mbCard, mbRow, renderMailbox, openMailbox, closeMailbox, wkFrom, homeCounts, nrMail, nrCard, newReplies, nrDot, nrFirst, nrBlock, chatMail, chatSeenSrv, srvSeen, seenOf, unreadOf, unreadTag, chatMailRead, itemMailRead, doneMailRead, nrRead, wireMail, wireMail2 };
+export { sansName, mailGroups, tablePv, mailPv, sumPv, LOG_ZH, logText, logRows, REV_MAIL, cardLine, mailRep, mailRow, mailFiltered, MB, mailboxEls, mbGroups, mbCard, mbRow, renderMailbox, openMailbox, closeMailbox, wkFrom, homeCounts, nrMail, nrCard, newReplies, nrDot, nrFirst, nrBlock, chatMail, chatSeenSrv, srvSeen, seenOf, unreadOf, unreadTag, chatMailRead, itemMailRead, doneMailRead, nrRead, rdaApply, rdaCommit, rdaStart, rdaTake, wireMail, wireMail2 };

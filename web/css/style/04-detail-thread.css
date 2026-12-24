@@ -35,6 +35,12 @@
 .cs-card.old .md { color: var(--ink2); }
 .cs-card.draftc .dtag.dold { background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line2); }
 
+/* r-improve-1203 P1: 「更早的 N 条」 / 「中间还有 N 条」 in a long card's thread (drawer.js dwWin) */
+.dw-older { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 16px; border: 1px solid var(--line2); border-radius: 999px; background: var(--panel);
+  color: var(--ink2); font: 500 var(--fs-13)/1.4 var(--f-sys); cursor: pointer; }
+.dw-older > span { color: var(--dim); font-size: var(--fs-12); }
+@media (hover: hover) { .dw-older:hover { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); } }
+
 /* 2. log / event / status: one centered line between thin rules */
 .cs-line { display: flex; align-items: flex-start; gap: 10px; font-size: var(--fs-13); color: var(--ink2); padding: 0 4px; }
 .cs-line::before, .cs-line::after { content: ""; flex: 0 0 48px; height: 1px; margin-top: .8em; background: linear-gradient(90deg, transparent, var(--line2)); }

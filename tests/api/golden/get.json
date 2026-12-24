@@ -259,7 +259,7 @@
  },
  "history_bad": {
   "body": {
-   "error": "k must be chat, mail or logs"
+   "error": "k must be chat, mail, logs or report"
   },
   "code": 400
  },
@@ -702,6 +702,7 @@
     "/static/css/mobile/08-asks-search-snooze.css?v=<h>",
     "/static/css/mobile/09-settings-tabpill-team.css?v=<h>",
     "/static/css/mobile/10-fixes-1112.css?v=<h>",
+    "/static/css/mobile/12-detail-1223.css?v=<h>",
     "/static/css/team.css?v=<h>",
     "/static/css/widgets.css?v=<h>",
     "/static/css/skin-ink.css?v=<h>",
@@ -2425,6 +2426,7 @@
    "media": {},
    "meta": {
     "archive": {
+     "by": {},
      "ix": [],
      "n": 0,
      "v": 0
@@ -4091,6 +4093,7 @@
    "media": {},
    "meta": {
     "archive": {
+     "by": {},
      "ix": [],
      "n": 0,
      "v": 0
@@ -5352,6 +5355,7 @@
    "media": {},
    "meta": {
     "archive": {
+     "by": {},
      "ix": [],
      "n": 0,
      "v": 0

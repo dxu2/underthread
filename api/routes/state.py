@@ -4,6 +4,7 @@ import datetime as dt
 import gzip
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -56,13 +57,43 @@ def sync_roster():
 # t-mobile-crash-state: the phone polls with ?slim=1. Done / archived cards leave out draft + versions (the drawer fetches them from
 # /api/item on open), and logs keep the last 400 overall plus the last 400 per agent (= exactly what the 动态 page can show).
 SLIM_LOGS = 400
+SLIM_THREAD, SLIM_THREAD_DONE, SLIM_REPORTS = 20, 5, 3   # r-improve-1203 P4
 
 
-def slim_state(st):
+def slim_thread(it):
+    """r-improve-1203 P4: the end of a card's thread, plus the lines the lists read from further back: the first and last 提交审核 (how long it
+    waits, 素材库 dates), the last line that is not an event (whose turn it is) and the last → done. thread_n / thread_m = all lines / all
+    but events; tf = [path, who, t] of every attachment on a line left out (素材库 lists them)."""
+    th = it.get("thread") or []
+    n = SLIM_THREAD_DONE if it.get("stage") == "done" or it.get("archived") else SLIM_THREAD
+    if len(th) <= n:
+        return
+    keep = set(range(len(th) - n, len(th)))
+    ev = [(i, str(e.get("text") or "")) for i, e in enumerate(th) if e.get("kind") == "event"]
+    sub = [i for i, x in ev if x.startswith("提交审核")]
+    keep.update(sub[:1] + sub[-1:] + [i for i, x in ev if re.search(r"→\s*done\b", x)][-1:])
+    talk = [i for i, e in enumerate(th) if e.get("kind") != "event"]
+    keep.update(talk[-1:])
+    keep.update([i for i in talk if th[i].get("kind") not in ("approve", "done") and str(th[i].get("text") or "").strip()][-1:])   # mail.js cardLine
+    tf = [[p, e.get("who"), e.get("t")] for i, e in enumerate(th) if i not in keep for p in e.get("attachments") or []]
+    if tf:
+        it["tf"] = tf
+    it.update(thread_n=len(th), thread_m=len(talk), thread=[th[i] for i in sorted(keep)], slim=1)
+
+
+def slim_state(st, level=1):
+    """level 2 (r-improve-1203 P4, what the page asks for since then): every card keeps the end of its thread and no older drafts, and only the
+    last SLIM_REPORTS daily reports keep their text (the page asks /api/history?k=report for another). level 1 = the page before that."""
+    for it in st.get("items", []) if level > 1 else []:
+        slim_thread(it)
+        if it.get("versions"):
+            it["versions_n"] = len(it.pop("versions"))
+            it["slim"] = 1
+    for r in (st.get("reports") or [])[:-SLIM_REPORTS] if level > 1 else []:
+        r.update(body=str(r.get("body") or "").split("\n", 1)[0], slim=1)   # the first line is the row's title
     for it in st.get("items", []):
         if it.get("stage") == "done" or it.get("archived"):
-            it["versions_n"] = len(it.get("versions") or [])
-            it.pop("versions", None)
+            it["versions_n"] = len(it.pop("versions", None) or []) or it.get("versions_n") or 0
             it.pop("draft", None)
             it["slim"] = 1
     if "logs" not in st:   # ri1105-P4: trim_state already took the logs out
@@ -380,7 +411,7 @@ def public_state_cached(slim):
         return c
 
 
-def public_state(slim=False):
+def public_state(slim=0):
     st = S.read()
     st["meta"].pop("inbox_acked", None)
     st["meta"]["codex"] = codex_quota()   # t-soul-widget
@@ -397,7 +428,13 @@ def public_state(slim=False):
     st["meta"]["seats"] = stage_seats(st.get("agents") or {})
     a, live = archive_cached(), {i.get("id") for i in st.get("items", [])}
     ix = [[i.get("id"), i.get("title", ""), i.get("owner", ""), str(i.get("closed") or i.get("updated") or "")[:10]] for i in a["items"] if i.get("id") not in live]
-    st["meta"]["archive"] = {"n": len(ix), "v": (a["sig"] or [0, 0])[1], "ix": ix}   # t-perf A: id chips, title search, deep links know archived cards
+    by = {}   # r-improve-1212 P1: owner -> [done, passed the first time], so the role cards count archived cards too
+    for i in a["items"]:
+        if i.get("id") not in live and i.get("stage") == "done":
+            c = by.setdefault(i.get("owner") or "", [0, 0])
+            c[0] += 1
+            c[1] += not i.get("rejects")
+    st["meta"]["archive"] = {"n": len(ix), "v": (a["sig"] or [0, 0])[1], "ix": ix, "by": by}   # t-perf A: id chips, title search, deep links know archived cards
     st["meta"]["server_time"] = S.now()
     st["meta"]["routines"] = routines_view(st["meta"], items=st.get("items"), scheds=st.get("schedules"))
     st["schedules"] = [x for x in st.get("schedules") or [] if not x.get("deleted")]   # t-schedule-backend: removed ones stay 30 days for undo, not shown
@@ -415,7 +452,7 @@ def public_state(slim=False):
     ho = st.pop("handoffs", None) or []   # t-rb-build: the log is fetched from /api/handoffs; a poll carries only where it ends
     st.pop("ho_last", None)
     st["meta"]["ho"] = {"n": len(ho), "last": ho[-1]["id"] if ho else "", "t": ho[-1]["t"] if ho else "", "start": st["meta"].pop("ho_start", "")}
-    return slim_state(st) if slim else st
+    return slim_state(st, slim) if slim else st
 
 
 # ---------- t-rb-build: /api/handoffs ----------
@@ -508,7 +545,12 @@ def history(q):
     if k == "logs":
         logs, ag = st.get("logs") or [], q.get("agent", [""])[0]
         return {"k": "logs", "list": [l for l in logs if not ag or l.get("agent") == ag][-400:], "total": len(logs), "rev": st["meta"].get("rev")}
-    raise ValueError("k must be chat, mail or logs")
+    if k == "report":   # r-improve-1203 P4: /api/history?k=report&id=<id>: one daily report in full
+        r = next((x for x in st.get("reports") or [] if x.get("id") == q.get("id", [""])[0]), None)
+        if not r:
+            raise ValueError("no report")
+        return {"k": "report", "report": r}
+    raise ValueError("k must be chat, mail, logs or report")
 
 
 def _unacked_count():
@@ -540,7 +582,7 @@ def _state(h, u, q):   # t-perf B: cached rev / body (see public_state_cached)
                 break
     if q.get("rev", [""])[0] == str(rev):
         return h._send(200, {"same": True, "meta": {"server_time": S.now(), "inbox_unacked": un, "inbox_oldest": inbox_oldest(), "avv": avv, "hires": hire_welcomes_cached()}})
-    _, raw, gzb = public_state_cached(q.get("slim", [""])[0] == "1")
+    _, raw, gzb = public_state_cached({"1": 1, "2": 2}.get(q.get("slim", [""])[0], 0))
     if "gzip" in (h.headers.get("Accept-Encoding") or ""):
         return h._send(200, gzb, extra={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
     return h._send(200, raw)
