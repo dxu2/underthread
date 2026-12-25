@@ -42,7 +42,7 @@
 .lib-cap { padding: 6px 8px; font-size: var(--fs-12); }
 
 /* ===== t-imp29-p5: chips wrap inside phone bubbles; bigger picker rows for touch */
-.idc b { max-width: 9.5em; }
+.tbl:not(.tbl-rows) .idc b { max-width: 9.5em; }
 .hp-r { padding: 10px 8px; font-size: var(--fs-15); }
 .hp-f { display: none; }
 
@@ -148,7 +148,8 @@ html.vt-run #drawer, html.vt-run #page { transition: none !important; }
 /* t-agent-queue-mobile: 「排队 N」 in the chat list row, the DM header pill and the expanded home panel (base .aq / .aq-pop live in style.css) */
 .cl-t .aq { margin-left: -2px; flex: none; align-self: center; }
 .cl-back .who .wt .nm { display: inline-flex; align-items: center; }
-.cl-back .who .aq { height: 16px; font-size: var(--fs-10); padding: 0 5px; margin-left: 6px; letter-spacing: 0; }
+.cl-back .who .nm-t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* r-improve-1206 P4: a flex box puts no … on its own text, so a long name looked complete */
+.cl-back .who .aq { flex: none; height: 16px; font-size: var(--fs-10); padding: 0 5px; margin-left: 6px; letter-spacing: 0; }
 .dp-info .rl { display: flex; align-items: center; min-width: 0; } .dp-info .rl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long title gives way, the badge stays whole inside the slanted panel */
 .dp-info .rl .aq, .dp-info .rl .aq:hover { flex: none; height: 17px; padding: 0 6px; margin-left: 7px; font-size: var(--fs-11); background: rgba(255,255,255,.22); color: #fff; }
 .aq-pop { max-width: calc(100vw - 16px); }
@@ -189,7 +190,7 @@ body.kb .dw-toc:not(.open) { display: none; }
 .ms-more { margin-left: auto; padding: 0; border: 0; background: none; font: 500 var(--fs-13) var(--f-sys); color: var(--dim); }
 .ms-hit { align-items: flex-start; }
 .ms-hit .ms-m b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 500; line-height: 1.4; }
-.ms-hit .ms-m b mark { background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.ms-m b mark { background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* ===== ri1103-P2: 稍后 on the phone: a compact third pill in the dock; the menu is a bottom sheet (style.css .snz-wrap.sheet) ===== */
 #drawer .dw-acts .ab.sz { flex: none; gap: 5px; padding: 0 13px; border: 1px solid var(--line2); font-weight: 500; font-size: var(--fs-15); }

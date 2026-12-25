@@ -5,8 +5,8 @@
 
 // ---------- left ----------
 import { $, LS } from "../core/util.js";
-import { CATS, EN_SUB, dayKey, pad, t } from "../core/i18n.js";
-import { ST, UI, items, mailUnread, onYou, qBadge } from "../core/store.js";
+import { CATS, EN_SUB, dayKey, dayOff, pad, t } from "../core/i18n.js";
+import { ST, UI, items, mailUnread, onYou, qBadge, qDot } from "../core/store.js";
 import { aduty, agent, agents, aname, av } from "../core/av.js";
 import { api } from "../core/ui.js";
 import { go } from "../core/router.js";
@@ -70,7 +70,7 @@ function renderLeft() {
     `<button class="nav-i ${selK === k ? "on" : ""} ${k === "urgent" && c.urgent ? "urgent" : ""}" data-go="${k}"${k === "ongoing" ? ` title="${esc(ogTip)}"` : ""}><span>${NAV_IC[k] ? `<i class="nv-ic" aria-hidden="true"><svg viewBox="0 0 24 24">${NAV_IC[k]}</svg></i>` : ""}<span class="nv-t">${k === "studio" ? stuName() : t(k)}${selK === k ? `<svg class="nv-ul${sew ? " sew" : ""}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M1 3.6C20 2.2 40 4.4 60 3.2S88 2.6 96 3.4"/></svg><i class="nv-knot${sew ? " sew" : ""}" aria-hidden="true"></i>` : ""}</span></span>${k === "mail" ? (c.mail ? `<span class="n mb">${YARN}${c.mail > 99 ? "99+" : c.mail}</span>` : `<span class="n z"></span>`) : `<span class="n${c[k] === 0 ? " z" : ""}${k === "crew" ? " nc" : ""}">${k === "crew" ? (c.crew ? (UI.lang === "en" ? `${c.crew} busy` : `${c.crew} 在忙`) : "") : c[k] ?? ""}</span>`}</button>`).join("");
 
   // calendar
-  const today = dayKey(new Date()), tmr = dayKey(new Date(Date.now() + 864e5));
+  const today = dayKey(new Date()), tmr = dayOff(1);
   const evs = (ST.calendar || []).filter(e => e.date === today || e.date === tmr);
   // ri1103-P1: the team's fixed daily routines (meta.routines) join the user's own events, sorted by time; paused ones fold into one line.
   // ri1103-P2: meta.report_time comes from config.json report_time (server.py public_state); an older server sends none -> the row shows no time.
@@ -119,7 +119,7 @@ function renderLeft() {
     const ms = a.id === "manager" && mgrState();
     const st = ms ? (ms.on ? "working" : ms.sleep ? "sleeping" : "offline") : a.status || "idle";
     const sub = mgrOnline(a) ? (MOBQ.matches ? MGR_ON() : MGR_WATCH()) : a.status === "working" && a.activity ? `▶ ${esc(a.tool ? toolWhat(a) || a.activity : a.activity)}` : esc(aduty(a));   // t-now-closed
-    return `<div class="team-i ${a.status === "working" && a.activity && !mgrOnline(a) ? "busy" : ""} ${a.enabled === false ? "disabled" : ""} ${UI.chat === a.id ? "on" : ""} ${unreadOf(a.id) && UI.chat !== a.id ? "unread" : ""}" style="--i:${Math.min(i, 12)}" data-chat="${esc(a.id)}">${av(a)}<div><div class="nm"><span class="nmt">${esc(aname(a))}</span><span class="st ${st}"${ms && ms.sleep ? ` title="${esc(ms.txt)}"` : ""}>${ms ? (ms.on ? t("online") : ms.sleep ? (ms.back ? `☾ ${ms.back}` : ms.txt) : ms.deaf ? ms.txt : t("offline")) : t(st)}</span>${unreadOf(a.id) && UI.chat !== a.id ? `<i class="tn">${unreadTag(unreadOf(a.id))}</i>` : ""}</div><div class="du">${qBadge(a.id)}${sub}</div></div></div>`;   /* t-hdr-trim ⑩: 排队 chip leads the second line, so name + status + count fit one line in zh and en */
+    return `<div class="team-i ${a.status === "working" && a.activity && !mgrOnline(a) ? "busy" : ""} ${a.enabled === false ? "disabled" : ""} ${UI.chat === a.id ? "on" : ""} ${unreadOf(a.id) && UI.chat !== a.id ? "unread" : ""}" style="--i:${Math.min(i, 12)}" data-chat="${esc(a.id)}">${av(a)}${MOBQ.matches ? "" : qDot(a.id)}<div><div class="nm"><span class="nmt">${esc(aname(a))}</span><span class="st ${st}"${ms && ms.sleep ? ` title="${esc(ms.txt)}"` : ""}>${ms ? (ms.on ? t("online") : ms.sleep ? (ms.back ? `☾ ${ms.back}` : ms.txt) : ms.deaf ? ms.txt : t("offline")) : t(st)}</span>${unreadOf(a.id) && UI.chat !== a.id ? `<i class="tn">${unreadTag(unreadOf(a.id))}</i>` : ""}</div><div class="du">${MOBQ.matches ? qBadge(a.id) : ""}${sub}</div></div></div>`;   /* r-improve-1211 P2: the queue is a number on the avatar (qDot); on a phone the 排队 chip still leads the second line (t-hdr-trim ⑩) */
   }).join(""));
 }
 const SET_TABS = ["general", "connections", "docs", "logs", "system"];   /* t-roster-rail (11-21): 角色 tab removed, the roster lives only on 团队 (a stored setTab "roles" falls back to 通用) */   /* t-feed-inbox: 连接 (views/pages/connections.js) */

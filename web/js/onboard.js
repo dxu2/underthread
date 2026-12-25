@@ -162,7 +162,7 @@
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   let BIP = null;   // Chrome / Edge: the install prompt, kept while the checklist is up so 「安装」 can show the browser's own dialog
   window.addEventListener("beforeinstallprompt", e => { if (!SU()) return; e.preventDefault(); BIP = e; if (SH.k === "app") paintSheet(); });
-  const ago = iso => { if (!iso) return ""; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? L("刚刚", "just now") : m < 60 ? L(`${m} 分钟前`, `${m} min ago`) : L(`${Math.round(m / 60)} 小时前`, `${Math.round(m / 60)} h ago`); };
+  const ago = iso => iso ? App.ago(iso) : "";
   const cmdBox = (code, id) => `<div class="ob-cmd"><code>${esc(code)}</code><button type="button" class="ob-copy" data-ob-copy="${esc(id)}">${esc(phone() ? L("在电脑上跑", "Run on the computer") : L("复制", "Copy"))}</button></div>`;
   const ul = xs => `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const stLine = (ok, yes, no) => `<p class="ob-stl${ok ? " ok" : ""}">${esc(ok ? "✓ " + yes : no)}</p>`;

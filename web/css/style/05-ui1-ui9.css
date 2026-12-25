@@ -115,10 +115,10 @@ body.resizing #layout { transition: none; }
    ONE blur layer only (.lb-bg); the frame, buttons and dots never blur again (iPhone layer budget). #lb itself carries no
    opacity / filter / animation, so .lb-bg is not inside a backdrop root. Solid fallback: no backdrop-filter, or 减少透明度. */
 #lb { position: fixed; inset: 0; z-index: 9000; display: none; touch-action: none; user-select: none; -webkit-user-select: none;
-  --lb-scrim: rgba(10,10,12,.42); --lb-solid: rgba(16,16,18,.85); --lb-frame: rgba(24,22,20,.80); --lb-ink: #f2efe9; --lb-dim: rgba(242,239,233,.62);
+  --lb-scrim: rgba(10,10,12,.42); --lb-solid: rgba(16,16,18,.85); --lb-frame: rgba(24,22,20,.80); --lb-paper: rgb(24,22,20); --lb-ink: #f2efe9; --lb-dim: rgba(242,239,233,.62);
   --lb-chip: rgba(255,255,255,.08); --lb-chip-h: rgba(255,255,255,.17); --lb-line: rgba(255,255,255,.10); --lb-shadow: 0 30px 80px rgba(0,0,0,.5); }
 [data-theme="white"] #lb, [data-theme="light"] #lb {
-  --lb-scrim: rgba(250,248,245,.38); --lb-solid: rgba(246,244,240,.85); --lb-frame: rgba(251,250,247,.86); --lb-ink: #1c1b19; --lb-dim: rgba(28,27,25,.56);
+  --lb-scrim: rgba(250,248,245,.38); --lb-solid: rgba(246,244,240,.85); --lb-frame: rgba(251,250,247,.86); --lb-paper: rgb(251,250,247); --lb-ink: #1c1b19; --lb-dim: rgba(28,27,25,.56);
   --lb-chip: rgba(0,0,0,.05); --lb-chip-h: rgba(0,0,0,.10); --lb-line: rgba(0,0,0,.08); --lb-shadow: 0 30px 70px rgba(40,30,15,.22); }
 #lb.on { display: block; }
 #lb .lb-bg { position: absolute; inset: 0; background: var(--lb-scrim); -webkit-backdrop-filter: blur(24px) saturate(1.15); backdrop-filter: blur(24px) saturate(1.15);
@@ -202,6 +202,7 @@ body.lb-open > :not(#lb), body.lb-open > :not(#lb) *, body.lb-open > :not(#lb) *
 body.lb-open #pal { z-index: 9100; }   /* ⌘K over an open viewer shows on top, and its Esc goes first */
 @media (hover: none) { #lb:not(.is-video) .lb-nav { display: none; } }
 #lb.ph .lb-zm { display: none; }
+#lb.ph.is-pdf .lb-new { display: none; }   /* r-improve-1210 P2: the big button under the cover opens the same tab */
 @media (max-width: 760px) {
   #lb .lb-frame { inset: calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); border-radius: 22px; }
   #lb .lb-top { padding: 8px 8px 6px 6px; gap: 5px; }
@@ -271,3 +272,13 @@ body.lb-open #pal { z-index: 9100; }   /* ⌘K over an open viewer shows on top,
 .mb-x pre, .mb-x table { max-width: 100%; overflow-x: auto; }
 .mb-m b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-m i, .mb-m span { flex: none; }
+/* r-improve-1217 P5: the empty 「紧急活动」 of the mailbox names the urgent cards that are still open (rows = .rt-r, chip = .act-chip) */
+.mb-ug .ue.empty { padding: 32px 14px 14px; }
+.mb-ug .ue .ue-h { display: block; font-size: var(--fs-15); font-weight: 600; color: var(--ink); }
+.mb-ugl { max-width: 460px; margin: 0 auto; padding: 0 14px 18px; }
+.mb-ugi.rt-r { gap: 10px; min-height: 44px; box-sizing: border-box; padding: 6px 8px; border-top: 1px solid var(--line); color: var(--ink); font-size: var(--fs-14); transition: background-color var(--m-quick, .15s) ease-out; }
+.mb-ug .ue + .mb-ugl .mb-ugi:first-child { border-top: 0; }
+.mb-ugi:active { background: var(--chip); }
+.mb-ugi .rt-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-ugi .act-chip { flex: none; padding: 0 8px; border: 1px solid var(--line2); border-radius: 9px; color: var(--ink2); font-size: var(--fs-11); font-style: normal; line-height: 18px; white-space: nowrap; }
+.mb-uga { display: block; margin: 8px auto 0; }

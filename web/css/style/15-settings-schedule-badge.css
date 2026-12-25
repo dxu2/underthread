@@ -94,6 +94,7 @@ html.th-vt::view-transition-old(root), html.th-vt::view-transition-new(root) { a
 .rs-n span { flex: none; font-size: var(--fs-12); color: var(--dim); }
 .rs-n .av.rs-av { width: 22px; height: 22px; flex: none; }
 .rs-s { margin-top: 3px; font-size: var(--fs-12); color: var(--dim); }
+.rs13-b { display: inline-block; max-width: 100%; }
 .rs-r { display: grid; justify-items: end; gap: 6px; }
 .rs-nx { font-size: var(--fs-13); font-weight: 600; color: var(--accent); text-align: right; white-space: nowrap; }
 .rs-nx.dim, .rs-row.rs-off .rs-nx { color: var(--dim); font-weight: 400; }

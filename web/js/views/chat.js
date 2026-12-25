@@ -7,7 +7,7 @@
 // ---------- chat (right) ----------
 import { $, DRAFT, LS } from "../core/util.js";
 import { t, whenH } from "../core/i18n.js";
-import { HIST, ST, UI, chatOlder, histAll, olderN, poll, qBadge, queueOf } from "../core/store.js";
+import { HIST, ST, UI, chatOlder, histAll, olderN, parkedOf, poll, qBadge, queueOf } from "../core/store.js";
 import { agent, agents, aname, atitle, av, avatarUrl } from "../core/av.js";
 import { orn, postAct, stillUploading, toast } from "../core/ui.js";
 import { ATT_IC, attHTML, attTiles, attTitle, wireUploads } from "./attach.js";
@@ -79,7 +79,17 @@ function crsWire(ro) {
     const st = crsStops(ro); let best = aim, d = 1e9; st.forEach(x => { if (Math.abs(x - aim) < d) { d = Math.abs(x - aim); best = x; } });
     crsGlide(ro, best);
   });
-  if (window.ResizeObserver) new ResizeObserver(() => crsAfter(ro)).observe(ro);
+  /* r-improve-1215 P3: folding the column (制作 does it by itself) or hiding it drops the strip's scroll position, and the open chat had not changed, so
+     nothing scrolled back to it. A strip that comes back from folded finds it again from the left end while the column slides open; any other real
+     change of width (dragging the edge, the window) only scrolls when the avatar would be cut. Your own sideways scroll never changes the width. */
+  let w0 = 0, back = 0;
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    const cw = ro.clientWidth;
+    if (!crsLive() || !cw) { w0 = 0; crsEdges(ro); return; }
+    if (!w0) back = Date.now() + 700;
+    if (Math.abs(cw - w0) > 1) { if (Date.now() < back) ro.scrollLeft = 0; clearTimeout(ro._crsT); clearTimeout(ro._crsR); ro.classList.remove("crs-free"); ro._crsTo = null; if (crsShow(ro, false)) CRS.on = UI.chat; }
+    w0 = cw; crsEdges(ro);
+  }).observe(ro);
 }
 function buildChat() {
   const r = $("#right");
@@ -285,12 +295,12 @@ function deskMeName() { const o = ST.meta.owner; return o && !o.startsWith("<") 
 function decorateDesk(box, list) {
   if (MOBQ.matches || !box) return;
   const msgs = [...box.querySelectorAll(".msg[data-t]")];
-  if (msgs.length && !box.querySelector(".m-tsep")) {   // renderChat rebuilt the box: decorate once
+  if (msgs.length && !decorated(box)) {   // renderChat rebuilt the box: decorate once
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     let prev = null, pw = null;
     msgs.forEach(m => {
       const t0 = m.dataset.t, w = m.classList.contains("me") ? "\u0001me" : (m.dataset.who || "");
-      if (!prev || new Date(t0) - new Date(prev) > 5 * 60e3) m.insertAdjacentHTML("beforebegin", `<div class="m-tsep">${esc(deskStamp(t0))}</div>`);
+      if (!prev || new Date(t0) - new Date(prev) > 5 * 60e3) { const st = deskStamp(t0); if (!sepStamp(m, st)) m.insertAdjacentHTML("beforebegin", `<div class="m-tsep">${esc(st)}</div>`); }
       const pe = m.previousElementSibling; m.classList.toggle("m-cont", !!pe && pe.classList.contains("msg") && w === pw);
       prev = t0; pw = w;
       if (m.dataset.dd) { prev = t0; pw = w; return; }   // t-send-flicker: kept bubbles are already decorated
@@ -336,6 +346,18 @@ function moreChat(box, fetched) {
    unchanged; only new / changed blocks are swapped in. Kept nodes are never detached (that would restart their animations too). */
 function phz(h) { return h.replace(/--wp:-?[\d.]+s/g, ""); }   // avatar rings carry a wall-clock phase; ignore it when comparing
 function setSrc(el, h) { if (el && (el._src !== phz(h) || !el.firstChild)) { el.innerHTML = h; el._src = phz(h); } }   // hoisted: renderLeft runs before this line
+/* r-improve-1211 P4: when the time stamp of the first new message would stand right under the 「以下 N 条是新消息」 line, the line carries the time itself
+   (「以下 3 条是新消息 · 昨天 13:30」) and there is no second row. Both decorators (desk, phone) call this before they add a stamp; no stamp due = the
+   line keeps its own words. .ns-tm also tells them the thread is already decorated, like .m-tsep does. */
+function sepStamp(m, stamp) {
+  const s = m.previousElementSibling; if (!s || !s.classList.contains("new-sep")) return false;
+  const x = s.querySelector(".ns-x"); if (!x) return false;
+  if (!s.classList.contains("ns-tm")) { s._ns = x.textContent; s.dataset.stamp = stamp; x.textContent = " · " + stamp; s.classList.add("ns-tm"); }
+  return true;
+}
+function sepUnstamp(box) { box.querySelectorAll(":scope > .new-sep.ns-tm").forEach(s => { s.querySelector(".ns-x").textContent = s._ns || ""; s.classList.remove("ns-tm"); }); }
+function sepDrop(s) { if (!s) return; if (s.classList.contains("ns-tm")) s.insertAdjacentHTML("afterend", `<div class="m-tsep">${esc(s.dataset.stamp || "")}</div>`); s.remove(); }   // the line goes, its time stays
+const decorated = box => !!box.querySelector(".m-tsep, .new-sep.ns-tm");
 const deco = n => n.nodeType === 1 && (n.classList.contains("m-tsep") || n.classList.contains("m-typing"));   // added by decorateDesk, not ours
 function chatPatch(box, parts) {
   parts = parts.filter(Boolean);
@@ -358,7 +380,7 @@ function chatPatch(box, parts) {
     if (x.e) { if (x.e.nodes[0] !== cur) { changed = true; x.e.nodes.forEach(n => box.insertBefore(n, cur)); } else cur = x.e.nodes[x.e.nodes.length - 1].nextSibling; return x.e; }
     changed = true; t.innerHTML = x.html; const nodes = [...t.content.childNodes]; nodes.forEach(n => box.insertBefore(n, cur)); return { src: x.src, nodes };
   });
-  if (changed) box.querySelectorAll(":scope > .m-tsep").forEach(n => n.remove());   // decorateDesk redraws the time stamps (plain text)
+  if (changed) { sepUnstamp(box); box.querySelectorAll(":scope > .m-tsep").forEach(n => n.remove()); }   // decorateDesk redraws the time stamps (plain text)
 }
 function renderChat() {
   const firstBuild = !chatBuilt; if (!chatBuilt) buildChat();
@@ -412,7 +434,7 @@ function renderChat() {
   if (CHN.on && CHN.for === UI.chat) {   // new = after both your read mark and your own last message (a reply sent from another device counts as read)
     const lastMe = list.reduce((t, m) => m.who === "me" && m.t > t ? m.t : t, ""), from = lastMe > CHN.t ? lastMe : CHN.t;
     newAt = view.findIndex(m => m.who !== "me" && m.t > from); if (newAt >= 0) newN = view.length - newAt; }
-  const sepHTML = i => i !== newAt ? "" : `<div class="new-sep" data-newsep>${UI.lang === "en" ? `${newN} new message${newN > 1 ? "s" : ""} below · you last read ${whenH(CHN.t)}` : `以下 ${newN} 条是新消息 · 你上次看到 ${whenH(CHN.t)}`}</div>`;
+  const sepHTML = i => i !== newAt ? "" : `<div class="new-sep" data-newsep><span class="ns-t">${UI.lang === "en" ? `${newN} new message${newN > 1 ? "s" : ""} below<span class="ns-x"> · you last read ${whenH(CHN.t)}</span>` : `以下 ${newN} 条是新消息<span class="ns-x"> · 你上次看到 ${whenH(CHN.t)}</span>`}</span></div>`;
   // t-option-quote: a reply that quotes this message folds it to 「你选了 X · time」; the plain "next message of yours" rule only applies when that
   // next message quotes nothing (one that quotes another message leaves these options open). Old messages have no reply_to: unchanged.
   const quoted = {}; for (const x of list) if (x.who === "me" && x.reply_to && !quoted[x.reply_to]) quoted[x.reply_to] = x;
@@ -461,7 +483,7 @@ function chatPinWatch(box) {
 function newSepPlace(box, opened) {
   const r = $("#right"), sep = $("[data-newsep]", box); let pill = r && $(".new-pill", r);
   if (!sep) { if (pill) pill.remove(); return; }
-  if (!box._nsep) { box._nsep = 1; box.addEventListener("scroll", () => { if (box._nsepArm && box.scrollHeight - box.scrollTop - box.clientHeight < 40 && CHN.on) { box._nsepArm = 0; CHN.on = false; const s = $("[data-newsep]", box); if (s) s.remove(); const p = $("#right .new-pill"); if (p) p.remove(); } }, { passive: true }); }
+  if (!box._nsep) { box._nsep = 1; box.addEventListener("scroll", () => { if (box._nsepArm && box.scrollHeight - box.scrollTop - box.clientHeight < 40 && CHN.on) { box._nsepArm = 0; CHN.on = false; sepDrop($("[data-newsep]", box)); const p = $("#right .new-pill"); if (p) p.remove(); } }, { passive: true }); }
   if (!opened || MOBQ.matches) return;
   const below = box.getBoundingClientRect().bottom - sep.getBoundingClientRect().top + (box.scrollHeight - box.scrollTop - box.clientHeight);
   if (below <= box.clientHeight + 40) return;   // fits on one screen: stay at the bottom as before
@@ -474,7 +496,8 @@ function newSepPlace(box, opened) {
 // t-agent-queue: the list behind a 「排队 N」 badge. Capture phase, so the row / avatar under the badge does not also open the chat.
 const aqWait = (iso, en) => { const m = Math.max(1, Math.round((Date.now() - (Date.parse(iso) || Date.now())) / 6e4)), v = m < 60 ? [m, "分钟", "min"] : m < 1440 ? [Math.round(m / 60), "小时", "h"] : [Math.round(m / 1440), "天", "d"];
   return en ? `waiting ${v[0]} ${v[2]}` : `等了 ${v[0]} ${v[1]}`; };
-function aqClose() { const p = $(".aq-pop"); if (p) p.remove(); }
+let aqFrom = null;
+function aqClose(e) { const p = $(".aq-pop"); if (!p || (e && e.type === "scroll" && p.contains(e.target))) return; p.remove(); aqFrom = null; }   /* scrolling inside a long list does not close it */
 
 /* t-onboard-name: the steward's first message after coming online asks what to call you (stateutil say-mgr --ask-name). Under that
    message: a name field, 「就叫这个」 and 「叫我『你』就行」. The answer goes to config.json owner.display_name (action owner_name); once
@@ -524,14 +547,16 @@ function wireChat() {
     if (inPop) { const r = e.target.closest("[data-aq-item]"); if (r) { e.preventDefault(); e.stopPropagation(); aqClose(); openItem(r.dataset.aqItem); } return; }
     aqClose(); if (!t) return;
     e.preventDefault(); e.stopPropagation();
-    const id = t.dataset.aq, L = queueOf(id), en = UI.lang === "en", b = t.getBoundingClientRect(), p = document.createElement("div");
-    p.className = "aq-pop"; p.setAttribute("role", "dialog");
-    p.innerHTML = `<h4>${esc(aname(agent(id)))} · ${en ? `queued ${L.length}` : `排队 ${L.length}`}</h4>` + (L.map(i => `<button type="button" data-aq-item="${esc(i.id)}"><span>${esc(i.title)}</span><time>${aqWait(i.updated || i.created, en)}</time></button>`).join("") || `<p>${en ? "Nothing queued" : "没有排队的卡"}</p>`);
+    const id = t.dataset.aq, L = queueOf(id), P = parkedOf(id), en = UI.lang === "en", row = i => `<button type="button" data-aq-item="${esc(i.id)}"><span>${esc(i.title)}</span><time>${aqWait(i.updated || i.created, en)}</time></button>`, b = t.getBoundingClientRect(), p = document.createElement("div");
+    p.className = "aq-pop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", `${aname(agent(id))} · ${en ? `queued ${L.length}` : `排队 ${L.length}`}`);
+    p.innerHTML = `<h4>${esc(aname(agent(id)))} · ${en ? `queued ${L.length}` : `排队 ${L.length}`}</h4>` + (L.map(row).join("") || `<p>${en ? "Nothing queued" : "没有排队的卡"}</p>`)
+      + (P.length ? `<h4 class="aq-pk" title="${en ? "Not approved yet, so not in the count" : "还没点头，不算在排队里"}">${en ? `Parked ideas ${P.length}` : `搁置的点子 ${P.length}`}</h4>` + P.map(row).join("") : "");   /* r-improve-1206 P3 */
     document.body.appendChild(p);
+    if (!e.detail) { aqFrom = id; const f = p.querySelector("button"); if (f) f.focus({ preventScroll: true }); }   /* opened by keyboard: go into the list; Esc goes back to the number */
     const w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(b.left, innerWidth - w - 8)) + "px"; p.style.top = (b.bottom + h + 8 > innerHeight ? Math.max(8, b.top - h - 6) : b.bottom + 6) + "px";
   }, true);
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && $(".aq-pop")) { e.stopPropagation(); aqClose(); } }, true);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $(".aq-pop")) { e.stopPropagation(); const id = aqFrom, b = id && $(`.tq-n[data-aq="${CSS.escape(id)}"]`); aqClose(); if (b) b.focus({ preventScroll: true }); } }, true);
   window.addEventListener("scroll", aqClose, { capture: true, passive: true });
 }
 
-export { chatAtt, chatBuilt, chatRenderedFor, chatCount, chatLang, setChatCount, CHN, CP, CHAT_N, chatFrom, chatHold, chatBottom, chatMore, setChatFrom, setChat, chatDraftLoad, chatList, CRS, crsLive, crsEdges, crsStops, crsGlide, crsSnap, crsShow, crsAfter, crsWire, buildChat, autoFold, NARROWQ, chatPop, chatCap, applyChatW, foldChat, PEND, isoNow, sendChat, pendPost, pendPaint, pendSync, pendOf, RQ, askSeek, rqLine, rqSeek, deskStamp, deskMeAv, deskMeName, decorateDesk, moreChat, phz, setSrc, deco, chatPatch, renderChat, chatPinWatch, newSepPlace, aqWait, aqClose, wireChat };
+export { chatAtt, chatBuilt, chatRenderedFor, chatCount, chatLang, setChatCount, CHN, CP, CHAT_N, chatFrom, chatHold, chatBottom, chatMore, setChatFrom, setChat, chatDraftLoad, chatList, CRS, crsLive, crsEdges, crsStops, crsGlide, crsSnap, crsShow, crsAfter, crsWire, buildChat, autoFold, NARROWQ, chatPop, chatCap, applyChatW, foldChat, PEND, isoNow, sendChat, pendPost, pendPaint, pendSync, pendOf, RQ, askSeek, rqLine, rqSeek, deskStamp, sepStamp, decorated, deskMeAv, deskMeName, decorateDesk, moreChat, phz, setSrc, deco, chatPatch, renderChat, chatPinWatch, newSepPlace, aqWait, aqClose, wireChat };

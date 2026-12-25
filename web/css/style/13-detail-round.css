@@ -57,7 +57,7 @@ html[data-theme] #toast::before, html[data-theme] #toast::after { display: none;
      Chip and default label never wrap; under 560px the keyboard hint goes first (Enter still sends as before). */
   #drawer .composer { container: dwcomp / inline-size; }
   #drawer .cm-row { min-width: 0; }
-  #drawer .cm-to, #drawer .cm-row > .dw-def { flex: none; white-space: nowrap; }
+  #drawer .cm-to { flex: none; white-space: nowrap; }
   #drawer .cm-to { max-width: 100%; overflow: hidden; }
   @container dwcomp (max-width: 560px) { #drawer .cm-row > span.dim:last-child { display: none; } }
 }
@@ -164,6 +164,18 @@ html[data-theme] #toast::before, html[data-theme] #toast::after { display: none;
 .df-row.solo { margin-top: 12px; }
 .df-empty { text-align: center; color: var(--dim);   /* t-ui-fix-r6 R6-03: was --faint (1.1:1 stage night) */
   font-size: var(--fs-14); letter-spacing: .04em; padding: 56px 0 4px; font-family: var(--f-cjk); }
+/* r-improve-1214 P2: 「常驻 · N 张 ▸」 under a 待办 list; in a board column it is a thinner row at the bottom */
+.col > .df-row.st-fold { margin: 12px 0 9px; padding: 0 10px; min-height: 34px; border-radius: 10px; font-size: var(--fs-12); }
+.col-h + .df-row.st-fold { margin-top: 0; }
+/* r-improve-1214 P5: empty board columns are narrow on a desk (--bd-c from the board page); the whole column still takes a dropped card */
+.bd-e, .bd-arc { margin: 4px; font-size: var(--fs-12); line-height: 1.55; color: var(--dim); text-wrap: pretty; }
+.col-h small { font-size: inherit; font-weight: 400; color: var(--dim); }
+.col.bd-none .col-h { gap: 6px; align-items: baseline; } .col.bd-none .col-h small { display: inline-block; }
+@media (min-width: 761px) { .board { grid-template-columns: var(--bd-c, repeat(5, minmax(118px, 1fr))); } }
+/* r-improve-1214 P3: platforms with no card, in one line */
+.pt-none { margin: 14px 2px 0; font-size: var(--fs-13); color: var(--dim); }
+/* r-improve-1218 P3 */
+.rc .now .mg-on { color: var(--accent); }
 .df-note { text-align: center; color: var(--faint); font-size: var(--fs-12); padding: 10px 0 4px; }
 @media (max-width: 760px) {
   .df-row { margin: 22px 0 10px; min-height: 46px; border-radius: 16px; font-size: var(--fs-14); }
@@ -179,16 +191,17 @@ html[data-theme] #toast::before, html[data-theme] #toast::after { display: none;
 /* r-improve-1102 P2: card chips inside chat bubbles are short (≈7 characters) and show the stage as a dot; the full title and stage are in the tooltip.
    Detail pages and drafts keep the long chip. Dot colours: waiting on you = --dot, in progress = --accent, done = --ok, otherwise dim. */
 #right .ch-msgs .idc { padding: 0 6px 0 2px; vertical-align: -0.22em; }
-#right .ch-msgs .idc b { max-width: 7.5em; }
+#right .ch-msgs .tbl:not(.tbl-rows) .idc b { max-width: 7.5em; }
 #right .ch-msgs .idc small { font-size: 0; opacity: 1; }
 #right .ch-msgs .idc small::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-left: 3px; vertical-align: 1px; background: var(--dim); }
 #right .ch-msgs .idc.st-review small::before { background: var(--dot); }
 #right .ch-msgs .idc.st-doing small::before { background: var(--accent); }
 #right .ch-msgs .idc.st-done small::before { background: var(--ok); }
-#right .ch-msgs .idc-nw { white-space: nowrap; }
+#right .ch-msgs .idc-nw { white-space: nowrap; } #right .ch-msgs .idc-nw .idc { max-width: calc(100% - 1.15em); }
 
 /* r-improve-1102 P4: new-message divider in the chat + 「↓ 回到最新」 pill (desktop) */
 #right .new-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-size: var(--fs-12); color: var(--dot); letter-spacing: .02em; }
+#right .new-sep.ns-tm { margin: 0; }   /* r-improve-1211 P4: it stands in for the time stamp, so it takes a stamp's room */
 #right .new-sep::before, #right .new-sep::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--dot) 45%, transparent); }
 #right .new-pill { position: absolute; left: 50%; transform: translateX(-50%); bottom: 112px; z-index: 5; padding: 7px 14px; border: 0; border-radius: 999px; font-size: var(--fs-12); cursor: pointer;
   background: var(--ink); color: var(--bg); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
@@ -225,6 +238,16 @@ html[data-theme] #toast::before, html[data-theme] #toast::after { display: none;
 .aq-pop button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .aq-pop span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .aq-pop time { color: var(--dim); font-size: var(--fs-12); flex: none; }
 .aq-pop p { margin: 6px 8px; color: var(--dim); }
+.aq-pop h4.aq-pk { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } .aq-pop h4.aq-pk ~ button span { color: var(--ink2); }   /* r-improve-1206 P3: parked ideas, under the queue */
+.aq-pop button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* r-improve-1211 P2: queue number on a rail avatar. Placed against the avatar's own grid cell, so it follows the 26 / 32 / 34px sizes; outline = the rail's ground. */
+.team-i > .tq-n { position: absolute; grid-area: 1 / 1 / 2 / 2; top: -3px; right: -6px; z-index: 3; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border: 0; border-radius: 9px;
+  background: var(--solid, var(--bg)); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 0 1.5px var(--bg);
+  font: 600 var(--fs-10)/17px var(--f-sys, system-ui); font-variant-numeric: tabular-nums; text-align: center; cursor: pointer; transition: background-color .18s var(--ease), color .18s var(--ease); }
+.team-i > .tq-n::after { content: ""; position: absolute; inset: -4px -5px -5px -4px; border-radius: 50%; }   /* a larger target than the 17px mark */
+.team-i > .tq-n:hover, .team-i > .tq-n:focus-visible { background: var(--accent); color: var(--accent-ink); }
+.team-i > .tq-n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .team-i > .tq-n { transition: none; } }
 /* ===== t-stamina-stale v2: estimated usage. "估" tag instead of "≈"; a window that reset after the reading is drawn full but faded;
    the number stays readable (ink2) because it is a real estimate, the pill alone says why the reading is old. #stamina beats mobile.css's .stamina.stale rule. */
 .stamina .pct b .ap { font: 600 var(--fs-10)/1 var(--f-sys); letter-spacing: 0; color: var(--dim); opacity: 1; border: 1px solid color-mix(in srgb, var(--dim) 55%, transparent); border-radius: 4px; padding: 2px 3px 1px; margin-right: 4px; vertical-align: 5px; }

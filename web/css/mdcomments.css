@@ -1,7 +1,7 @@
 /* t-md-comment: comments on an .md file in the viewer (web/js/mdcomments.js). Every class is mdc-*; colours come from the viewer's own
    --lb-* tokens (light / dark) and --accent, so it follows the theme; Leather / knit add their stitch at the end.
    Wide box (>= 980 px): the text column keeps its 780 px measure and the cards sit in a 290 px margin on the right.
-   Narrow box (phone): the cards sit under their block.
+   Narrow box (phone): the cards sit under their block; a table row's cards in a row of their own right under it.
    t-notes: the same layer runs on a note's 看 view (.nt-doc on the 笔记 page, web/css/notes.css gives it the --lb-* tokens), hence :is(#lb, .nt-doc). */
 #lb .lb-docin.mdc, .nt-docin.mdc { position: relative; }
 #lb .lb-docin.mdc-wide { max-width: 1130px; padding-right: 350px; }
@@ -9,12 +9,27 @@
   font: var(--fs-13)/1.5 var(--f-sys); color: var(--lb-dim); }
 :is(#lb, .nt-doc) .mdc-sum { color: var(--lb-ink); font-weight: 600; }
 :is(#lb, .nt-doc) .mdc-hint { font-size: var(--fs-12); }
-:is(#lb, .nt-doc) .mdc-wide .mdc-bar { margin-right: -314px; }   /* the bar spans text + margin */
-:is(#lb, .nt-doc) .mdc-lost { flex-basis: 100%; margin-top: 8px; padding: 10px 12px 2px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--lb-chip));
+:is(#lb, .nt-doc) .mdc-wide :is(.mdc-bar, .mdc-lost) { margin-right: -314px; }   /* the bar spans text + margin */
+/* no comments yet: one quiet line (r-improve-1210 P4) */
+:is(#lb, .nt-doc) .mdc-bar.is-empty { margin-bottom: 6px; padding: 4px 0; border-bottom: 0; }
+/* from comment to comment (r-improve-1205 P2): the bar stays at the top of what you read */
+:is(#lb, .nt-doc) .mdc-bar.has-nav { position: sticky; top: var(--mdc-top, 0px); z-index: 4; align-items: center; background: var(--mdc-bg, var(--lb-paper)); }   /* solid: the text runs under it */
+:is(#lb, .nt-doc) .mdc-nav { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+:is(#lb, .nt-doc) .mdc-nav button { position: relative; flex: none; height: 28px; padding: 0; border-radius: 14px; font: 500 var(--fs-12)/1 var(--f-sys); font-variant-numeric: tabular-nums; color: var(--lb-ink);
+  background: var(--lb-chip); box-shadow: inset 0 0 0 1px var(--lb-line); transition: background-color .16s var(--ease), box-shadow .16s var(--ease), transform .12s var(--ease), opacity .16s var(--ease); }
+:is(#lb, .nt-doc) .mdc-nav .mdc-jump { flex: 0 1 auto; min-width: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+:is(#lb, .nt-doc) .mdc-nav .mdc-ar { width: 28px; font-size: var(--fs-13); }
+:is(#lb, .nt-doc) .mdc-nav button:hover { background: var(--lb-chip-h); }
+:is(#lb, .nt-doc) .mdc-nav button:active { transform: scale(.94); }
+:is(#lb, .nt-doc) .mdc-nav button[aria-disabled="true"] { opacity: .4; cursor: default; transform: none; }
+:is(#lb, .nt-doc) .mdc-how { margin: -6px 0 12px; font: var(--fs-12)/1.5 var(--f-sys); color: var(--lb-dim); }
+:is(#lb, .nt-doc) .mdc-fl { animation: mdc-fl 1.5s var(--ease); }
+@keyframes mdc-fl { 0%, 55% { background-color: color-mix(in srgb, var(--accent) 46%, transparent); } }
+:is(#lb, .nt-doc) .mdc-lost { margin: 0 0 14px; padding: 10px 12px 2px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--lb-chip));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
 :is(#lb, .nt-doc) .mdc-lh { font-weight: 600; color: var(--lb-ink); margin-bottom: 8px; }
 :is(#lb, .nt-doc) .mdc-lost .mdc-card { margin-bottom: 8px; }
-:is(#lb, .nt-doc) .mdc-wide .mdc-lost { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 10px; }
+:is(#lb, .nt-doc) .mdc-wide .mdc-lost { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 10px; }
 :is(#lb, .nt-doc) .mdc-wide .mdc-lost .mdc-lh { grid-column: 1 / -1; }
 
 /* highlighted passage */
@@ -28,6 +43,9 @@
 /* under the block (narrow) */
 :is(#lb, .nt-doc) .mdc-under { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px; }
 :is(#lb, .nt-doc) li > .mdc-under { margin: 6px 0 8px; }
+/* r-improve-1205 P1: in a table: max-width 0 = the row never makes a column wider; the cards stay put when the table scrolls sideways */
+:is(#lb, .nt-doc) .mdc-row > td { display: table-cell; max-width: 0; min-width: 0; width: auto; padding: 0; white-space: normal; background: none; overflow: visible; }
+:is(#lb, .nt-doc) .mdc-row .mdc-under { position: sticky; left: 0; box-sizing: border-box; margin: 0; padding: 8px 1px 12px; }
 
 /* a comment */
 :is(#lb, .nt-doc) .mdc-card { position: relative; padding: 10px 12px; border-radius: 12px; background: var(--lb-chip); box-shadow: inset 0 0 0 1px var(--lb-line);
@@ -79,10 +97,14 @@
 :is(#lb, .nt-doc) .mdc-fab[hidden], :is(#lb, .nt-doc) .mdc-bb[hidden] { display: none; }
 @keyframes mdc-pop { from { opacity: 0; transform: scale(.85); } }
 @media (hover: none) and (pointer: coarse) { :is(#lb, .nt-doc) .mdc-kh { visibility: hidden; } :is(#lb, .nt-doc) .mdc-bb { width: 32px; height: 32px; font-size: 15px; } :is(#lb, .nt-doc) .mdc-card button { height: 32px; padding: 0 13px; } }
-@media (max-width: 760px) { :is(#lb, .nt-doc) .mdc-hint { flex-basis: 100%; } }
+@media (max-width: 760px) { :is(#lb, .nt-doc) .mdc-hint { flex-basis: 100%; }
+  :is(#lb, .nt-doc) .mdc-bar.has-nav { flex-wrap: nowrap; gap: 8px; } :is(#lb, .nt-doc) .mdc-sum { flex: none; }
+  :is(#lb, .nt-doc) .mdc-bar.has-nav .mdc-res { display: none; }   /* said in the line below; here it would cut 「0:15 那行」 */
+  :is(#lb, .nt-doc) .mdc-nav { flex: 1; justify-content: flex-end; gap: 8px; } :is(#lb, .nt-doc) .mdc-nav button { height: 32px; border-radius: 16px; } :is(#lb, .nt-doc) .mdc-nav .mdc-ar { width: 36px; }
+  :is(#lb, .nt-doc) .mdc-nav button::before { content: ""; position: absolute; inset: -6px -4px; } :is(#lb, .nt-doc) .mdc-nav .mdc-jump::before { inset: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(#lb, .nt-doc) .mdc-grp, :is(#lb, .nt-doc) .mdc-card, :is(#lb, .nt-doc) mark.mdc-hl { transition: none; } :is(#lb, .nt-doc) .mdc-new, :is(#lb, .nt-doc) .mdc-fab, :is(#lb, .nt-doc) .mdc-bb { animation: none; }
-  :is(#lb, .nt-doc) .mdc-card button:active, :is(#lb, .nt-doc) .mdc-fab:active, :is(#lb, .nt-doc) .mdc-bb:active { transform: none; } }
+  :is(#lb, .nt-doc) .mdc-grp, :is(#lb, .nt-doc) .mdc-card, :is(#lb, .nt-doc) mark.mdc-hl { transition: none; } :is(#lb, .nt-doc) .mdc-new, :is(#lb, .nt-doc) .mdc-fab, :is(#lb, .nt-doc) .mdc-bb, :is(#lb, .nt-doc) .mdc-fl { animation: none; }
+  :is(#lb, .nt-doc) .mdc-card button:active, :is(#lb, .nt-doc) .mdc-fab:active, :is(#lb, .nt-doc) .mdc-bb:active, :is(#lb, .nt-doc) .mdc-nav button:active { transform: none; } }
 
 /* textures: Leather = a pressed groove + stitch down the left edge; knit = a dashed thread inside the edge */
 html[data-texture^="leather"] :is(#lb, .nt-doc) .mdc-card:not(.is-fold) { box-shadow: inset 0 1px 0 var(--lt-hi), inset 0 0 0 1px var(--lt-groove), var(--lt-sh); }

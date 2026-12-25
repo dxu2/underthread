@@ -5,7 +5,7 @@
 // A new top-level name another file needs: add it to that file's export { ... } line and to the importer's import line.
 import { $, DRAFT, LS } from "./core/util.js";
 import { PLAT, ago, agoH, srvT, stageLabel, stateTag, t, titleEn, tplEn, tplSeed, when, whenH } from "./core/i18n.js";
-import { ARCH, LP, REV, ST, UI, archAll, archIx, busy, byAct, grpOf, histAll, items, lpAbort, lpLoop, mailAll, mailUnread, onYou, onYouCard, urgFirst, poll, qBadge, queueOf, snapBoot, snoozed, waitMs } from "./core/store.js";
+import { ARCH, LP, REV, ST, UI, archAll, archIx, busy, byAct, grpOf, histAll, items, laneOf, lpAbort, lpLoop, mailAll, mailUnread, onYou, onYouCard, urgFirst, poll, qBadge, queueOf, snapBoot, snoozed, standing, waitMs } from "./core/store.js";
 import { agent, aname, atitle, av, avatarUrl, avLoad, hasArt, ringOnce, tintOf, wireAv, wsheet } from "./core/av.js";
 import { wireYk, yk, ykInto, ykSync } from "./core/yarnkit.js";
 import { api, closeModal, modalReject, openModal, toast, utEmpty, wireUi } from "./core/ui.js";
@@ -16,7 +16,7 @@ import { chatList, renderChat, setChat, wireChat } from "./views/chat.js";
 import { DW, backItem, closeItem, dwSig, openItem, renderDrawer, seekChat, seekItem, snzLine, snzMenu, snzText, wireDrawer } from "./views/drawer.js";
 import { TOOL_EXTRA, fmtTok, renderHeader, renderTool, roleUsage, ruHTML, soulHTML, toolBadge, toolLine, toolWhat, usage, wireHeader } from "./views/header.js";
 import { SET_TABS, contentMode, counts, renderLeft, rtFull, rtShort, schToday, wireLeft } from "./views/left.js";
-import { chatMailRead, mailPv, sansName, newReplies, nrDot, renderMailbox, seenOf, tablePv, unreadOf, wireMail, wireMail2 } from "./views/mail.js";
+import { chatMailRead, mailPv, sansName, newReplies, nrDot, renderMailbox, seenOf, sumPv, tablePv, unreadOf, wireMail, wireMail2 } from "./views/mail.js";
 import { inkEb } from "./views/pages/common.js";
 import { phaseFree, renderPage, wirePages, wirePages2 } from "./views/pages/index.js";
 import { wireLibrary } from "./views/pages/library.js";
@@ -73,10 +73,10 @@ function wkDur(iso) {
   const h = Math.floor(m / 60), r = String(m % 60).padStart(2, "0");
   return en ? `${h}h ${r}m` : `${h} 时 ${r} 分`;
 }
-function wkTag(ws, cls = "") {   // [ringed avatars] 「名字 处理中 · 12 分钟」 (elapsed only when `since` exists)
+function wkTag(ws, cls = "", short) {   // short (r-improve-1211 P3, phone mailbox rows): ringed avatars + 「处理中」 only, the names are in the title. Else [ringed avatars] 「名字 处理中 · 12 分钟」 (elapsed only when `since` exists)
   if (!ws.length) return "";
   const since = ws.map(a => a.since).filter(Boolean).sort()[0], nm = ws.map(a => aname(a)).join(UI.lang === "en" ? ", " : "、");
-  return `<span class="wk-tag ${cls}" style="${wkP()}"><span class="wk-avs">${ringOnce(() => ws.map(a => av(a, "sm")).join(""))}</span><span class="wk-tx"><b>${esc(nm)}</b> ${UI.lang === "en" ? "on it" : "处理中"}${since ? ` · <time class="wk-el" data-since="${esc(since)}">${wkDur(since)}</time>` : ""}</span></span>`;
+  return `<span class="wk-tag ${cls}"${short ? ` title="${esc(nm)}"` : ""} style="${wkP()}"><span class="wk-avs">${ringOnce(() => ws.map(a => av(a, "sm")).join(""))}</span><span class="wk-tx">${short ? "" : `<b>${esc(nm)}</b> `}${UI.lang === "en" ? "on it" : "处理中"}${since && !short ? ` · <time class="wk-el" data-since="${esc(since)}">${wkDur(since)}</time>` : ""}</span></span>`;
 }
 /* t-oss-polish-1121 ②: the detail page's 处理中 band (desk + phone; replaces the small dw-wk tag and the phone dw-wkrow). Stitched edge, a yarn ball rolls
    along the bottom thread (transform only). --wb = minus the wall-clock phase of the 9 s roll, so a re-render lands where the old node was. */
@@ -152,6 +152,7 @@ window.App = {
   refresh: async () => { await poll(true); if (!UI.down) await avLoad(true); return !UI.down; },   // t-m2-c ④ pull-to-refresh: a forced full fetch; false = the server did not answer; t-avatar-live-refresh: then reread the avatar manifests
   sansName: (s, n) => sansName(s, n),   /* r-improve-1129 P2: widgets.js / home.js drop a title's 「<name> · / 常驻 ·」 where the name is already shown */
   tablePv: s => tablePv(s),   // t-chat-table (mobile.js chat list preview)
+  sumPv: s => sumPv(s),   /* r-improve-1127 P4 (phone/deck.js) */
   mailPv: (s, a) => mailPv(s, a),   /* t-ri1108-a P1 (widgets.js 新回复 rows) */
   srvT: (s, th) => srvT(s, th), quietNight: d => quietNight(d), titleEn: (s, it) => titleEn(s, it), tplSeed: d => tplSeed(d), tplEn: (j, v) => tplEn(j, v),   /* t-i18n-c (market.js) */   /* t-i18n-b: server-written zh -> en at display (transfer.js, market.js) */
   verCheck: () => verCheck(true), attachPick: p => attachPick(p),   // t-lib-attach (viewer.js)   // t-new-ver (tests)
@@ -159,6 +160,7 @@ window.App = {
   draft: k => DRAFT.get(k), liveItem: a => liveItem(a), mgrOnline: a => mgrOnline(a), isBusy: a => isBusy(a), /* t-ui-fix-r6 R6-08 */ typingOn: (a, l) => typingOn(a, l), typingUntil: l => typingUntil(l),   // t-now-closed (home.js hero, office.js bubble)   // t-draft-keep (mobile.js chat list marks [草稿])
   go: p => go(p), openModal: (h, f) => openModal(h, f), closeModal: () => closeModal(), renderPage: () => renderPage(),   /* t-hm-build */ openItem: id => openItem(id), seekItem: (id, sp) => seekItem(id, sp), seekChat: (t, q) => seekChat(t, q),   /* t-ri1103-p5 */ closeItem: () => closeItem(), backItem: () => backItem(), setChat: id => setChat(id), api: (k, b) => api(k, b), toast: (m, e) => toast(m, e),
   rejectItem(id) { openItem(id); modalReject(); }, on: fn => hooks.push(fn), inkEb, route: (P, via) => route(P, via),
+  standing: it => standing(it),   /* r-improve-1214 P4 (palette.js) */ laneOf: it => laneOf(it),   /* r-improve-1214 P2 (widgets.js) */
   snoozed: it => snoozed(it), snzMenu: (id, anchor, done) => snzMenu(id, anchor, done), snzLine: () => snzLine(), snzText: it => snzText(it),   /* ri1103-P2 */
   usage: () => usage(), roleUsage: () => roleUsage(), ruHTML: (n, o) => ruHTML(n, o), soulHTML: () => soulHTML(), fmtTok,   /* t-home-usage */
   themeMode: () => themeMode(), setTab: k => setTab(k),   /* t-settings-tab */

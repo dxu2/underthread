@@ -41,18 +41,28 @@ const onYou = i => onYouCard(i) || (!!i && awaitsUser(i) && !busy(i) && !snoozed
 // t-agent-queue: a role's queue = its open cards that are to do, or in progress but not the card it is on now. Routine cards (r-…) never count (t-queue-count narrows it below).
 // Badge 「排队 N」 (hidden at 0) in the TEAM list, the chat roster, the DM header and the 此刻在忙 widget; a click lists the cards (App.queueOf / qBadge).
 /* t-queue-count: only cards the role still has to start or continue count. Left out: standing cards (category ongoing, a routine, or the
-   target of a live 定时 schedule), cards on the user (open ask / review / snoozed: waiting on you, not on the role), and the manager's own
-   todo cards (the manager dispatches; a todo it owns is a parked idea until the user says go). */
+   target of a live 定时 schedule), cards on the user (open ask / review / snoozed: waiting on you, not on the role), and parked ideas (isIdea). */
 const schedItem = id => (ST.schedules || []).some(s => s && !s.deleted && !s.finished && s.enabled !== false && s.task && s.task.item === id);
 const standing = i => i.category === "ongoing" || !!routineOf(i) || schedItem(i.id);
 /* t-promo-ui-nits: a parent card (a quest) whose sub-cards are still open is carried by those sub-cards, so it is not in its owner's queue
    (the steward's quest card read 「排队 1」 while four teammates worked its sub-cards). Once every sub-card is done it counts again. */
 const openKids = i => items().some(k => k.id !== i.id && !k.archived && k.stage !== "done" && (k.tags || []).includes(i.id));
-const queueOf = id => { const a = (ST && ST.agents && ST.agents[id]) || {}; return items().filter(i => i.owner === id && !i.archived && !/^r-/.test(i.id) && (i.stage === "todo" || (i.stage === "doing" && i.id !== a.item))
-    && !standing(i) && !onYou(i) && !snoozed(i) && !(id === "manager" && i.stage === "todo") && !openKids(i))
+/* r-improve-1206 P3: a card of kind plan (or the manager's own card) that is still to do is a parked idea: nobody approved it, so the role has nothing
+   to start. It is not in the queue; the list a badge opens names it at the bottom (parkedOf). */
+const isIdea = i => i.stage === "todo" && (i.kind === "plan" || i.owner === "manager");
+const ownOpen = id => { const a = (ST && ST.agents && ST.agents[id]) || {}; return items().filter(i => i.owner === id && !i.archived && !/^r-/.test(i.id) && (i.stage === "todo" || (i.stage === "doing" && i.id !== a.item))
+    && !standing(i) && !onYou(i) && !snoozed(i) && !openKids(i))
   .sort((x, y) => (Date.parse(x.updated || x.created) || 0) - (Date.parse(y.updated || y.created) || 0)); };
+const queueOf = id => ownOpen(id).filter(i => !isIdea(i)), parkedOf = id => ownOpen(id).filter(isIdea);
+/* r-improve-1211 P2: the desk rail shows the queue as a small number on the avatar's top right (the working / tool mark is bottom right, unread sits on the
+   name line), so the second line is the activity from its first character. A real button: keyboard and screen readers get 「排队 N」. */
+const qDot = id => { const n = queueOf(id).length, l = UI.lang === "en" ? `${n} queued` : `排队 ${n}`; return !n ? "" : `<button type="button" class="tq-n" data-aq="${esc(id)}" title="${l}" aria-label="${l}" aria-haspopup="dialog">${n > 99 ? "99+" : n}</button>`; };
 const qBadge = (id, small) => { const n = queueOf(id).length; return !n ? "" : small ? `<i class="aq-n" data-aq="${esc(id)}" title="${UI.lang === "en" ? `${n} queued` : `排队 ${n}`}">${n}</i>` : `<span class="aq" data-aq="${esc(id)}" title="${UI.lang === "en" ? `${n} queued` : `排队 ${n}`}"><span class="aq-w">${UI.lang === "en" ? "Queued" : "排队"}</span>${n}<span class="aq-d" aria-hidden="true"></span></span>`; };   /* t-queued-dots: .aq-d = three floating dots (dot + ::before + ::after) */
 const grpOf = i => busy(i) ? "doing" : snoozed(i) ? "todo" : (awaitsUser(i) || onYouCard(i)) ? "review" : idleDoing(i) ? "todo" : i.stage;   // ri1103-P2: a snoozed card waits under 待办
+/* r-improve-1214 P2: 待办 counts real work only. A standing card (ongoing / routine / target of a live 定时) resting between runs is not something to do, so
+   lists and counts put it in its own lane, "standing" (常驻), next to 待办. Only the resting ones: one that waits on the user is still 等你拍板, one
+   being worked on is still 进行中. grpOf (the stage a tag or a chip shows) is unchanged. */
+const laneOf = i => { const g = grpOf(i); return g === "todo" && standing(i) ? "standing" : g; };
 // t-idle-pause-tag: such a card says 「暂停」 where a row shows its stage, so it stands apart from a real 待办
 const pauseL = () => UI.lang === "en" ? "Paused" : "暂停";
 // t-standing-paused: a standing card (ongoing / routine / target of a live 定时) is idle between runs by design, so it says 「常驻」, not 「暂停」.
@@ -212,14 +222,30 @@ function mailOlder() {
   HIST.mailP = fetch("/api/history?k=mail").then(r => r.json()).then(j => { HIST.mail = j.list || []; if (UI.page === "mail") renderPage(); renderMailbox(); })
     .catch(() => { }).finally(() => { HIST.mailP = null; });
 }
+/* r-improve-1220 P2: HIST.logs.list is one unbroken run of lines ending at the newest; it grows at the end when new ones arrive and at the front with
+   logsOlder(). Log lines have no id and the server drops its oldest ones, so two pieces are joined where they overlap, never by index. */
+const logSame = (a, b) => a.t === b.t && a.agent === b.agent && a.item === b.item && a.text === b.text;
+function logLap(a, b) {   // how many lines at the end of a are the first lines of b
+  for (let k = Math.min(a.length, b.length); k > 0; k--) { let i = 0; while (i < k && logSame(a[a.length - k + i], b[i])) i++; if (i === k) return k; }
+  return 0;
+}
+const logsInfo = () => HIST.logs;   /* { list, start: lines before list[0] on the server, count: lines 日志 lists for this filter } */
+async function logsOlder() {   // up to 400 lines before the ones held; false = nothing came
+  const L = HIST.logs; if (!L || !L.start) return false;
+  const j = await (await fetch(`/api/history?k=logs${L.ag ? "&agent=" + encodeURIComponent(L.ag) : ""}&end=${L.start + 20}&n=420`)).json();
+  const N = HIST.logs, k = N && N.ag === L.ag && Array.isArray(j.list) ? logLap(j.list, N.list) : 0; if (!k) return false;
+  N.list = j.list.slice(0, -k).concat(N.list); N.start = j.start || 0; return true;
+}
 function logsFor(ag) {
   ag = ag || ""; const L = HIST.logs;
   if (ST && ST.logs && !trimOf(ST, "logs")) return ST.logs.filter(l => !ag || l.agent === ag);   // an old snapshot / server still sends logs
   if ((!L || L.rev !== REV || L.ag !== ag) && !HIST.logsP) {
     const rev = REV;
     HIST.logsP = fetch("/api/history?k=logs" + (ag ? "&agent=" + encodeURIComponent(ag) : "")).then(r => r.json()).then(j => {
-      HIST.logs = { rev, ag, list: j.list || [] }; if (UI.page === "settings" && UI.setTab === "logs") renderPage();
-    }).catch(() => { }).finally(() => { HIST.logsP = null; });
+      const H = HIST.logs, nw = j.list || [], k = H && H.ag === ag ? logLap(H.list, nw) : 0, list = k ? H.list.concat(nw.slice(k)) : nw;
+      HIST.logsP = null;   /* before the draw: a filter picked while this was on its way asks for its own lines then */
+      HIST.logs = { rev, ag, list, start: Math.max(0, (j.start || 0) + nw.length - list.length), count: j.count ?? null }; if (UI.page === "settings" && UI.setTab === "logs") renderPage();
+    }).catch(() => { HIST.logsP = null; });
   }
   return L && L.ag === ag ? L.list : null;
 }
@@ -300,4 +326,4 @@ async function pollOnce(force, wait, ctl) {
   }
 }
 
-export { UI, ST, REV, idleDoing, busy, snzReplied, snzEnd, snoozed, onYouCard, onYou, schedItem, standing, queueOf, qBadge, grpOf, pauseL, idleL, ballOnYou, items, waitSince, waitMs, byAct, urgFirst, byCreated, FULL, FULLP, rehydrate, fullItem, ARCH, archIx, archKnown, archTitle, archFlag, archMerge, archItem, archAll, bootDone, SNAP, snapDb, snapSave, snapLoad, snapBoot, HIST, trimOf, chatBase, histSet, olderN, chatOlder, histAll, IXdirty, mailUnread, unreadM, mailAll, mailOlder, logsFor, LP, lpAbort, lpLoop, poll, pollOnce };
+export { logsInfo, logsOlder, UI, ST, REV, idleDoing, busy, snzReplied, snzEnd, snoozed, onYouCard, onYou, schedItem, standing, queueOf, parkedOf, qBadge, qDot, grpOf, laneOf, pauseL, idleL, ballOnYou, items, waitSince, waitMs, byAct, urgFirst, byCreated, FULL, FULLP, rehydrate, fullItem, ARCH, archIx, archKnown, archTitle, archFlag, archMerge, archItem, archAll, bootDone, SNAP, snapDb, snapSave, snapLoad, snapBoot, HIST, trimOf, chatBase, histSet, olderN, chatOlder, histAll, IXdirty, mailUnread, unreadM, mailAll, mailOlder, logsFor, LP, lpAbort, lpLoop, poll, pollOnce };

@@ -6,7 +6,7 @@
    the logged fire dates with the run card of that day, which drive the 7-day row. Without runs (older server) it is what the
    front end can know: a run card (child r-* card of the routine) that day -> ✓ or … ; r.last that day -> ✓ ; paused since -> ⏸ ;
    today before the run -> its time ; anything else "·" (no record kept). Other ongoing cards: 按需常驻 rows, finished ones fold. */
-import { dayKey, hm, rowLabel, when } from "../../core/i18n.js";
+import { dayKey, dayOff, hm, rowLabel, when } from "../../core/i18n.js";
 import { ST, UI, grpOf, items } from "../../core/store.js";
 import { agent, aname, av, ringOnce } from "../../core/av.js";
 import { api, toast, utEmpty } from "../../core/ui.js";
@@ -29,7 +29,7 @@ function ongoingPage() {
     const m = Math.round((nd - Date.now()) / 6e4);
     if (m <= 0) return en ? "due now" : "到点";
     if (m < 24 * 60) return en ? `in ${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60) ? Math.floor(m / 60) + " 小时 " : ""}${m % 60} 分后`;
-    return dayKey(nd) === dayKey(new Date(Date.now() + 864e5)) ? `${en ? "tomorrow" : "明天"} ${hm(r.next)}` : when(r.next);
+    return dayKey(nd) === dayOff(1) ? `${en ? "tomorrow" : "明天"} ${hm(r.next)}` : when(r.next);
   };
   const cell = (r, runs, d) => {
     const k = dayKey(d);
@@ -161,13 +161,15 @@ function schLastLine(s, r) {
   else if (tx) bits.push(esc(tx));
   return `<div class="rs-last">${bits.join(" · ")}</div>`;
 }
+/* r-improve-1213 P4: the small line breaks between its parts, never inside one (「每」/「天」); the dot goes with the part after it */
+const schBits = a => a.filter(Boolean).map((x, i) => `<span class="rs13-b">${i ? "· " : ""}${x}</span>`).join(" ");
 function schRow(s) {
   const zh = schZh(), a = schWho(s), r = schRt(s), fin = schFin(s), late = schLate(s), it = s.task && s.task.item;
   const kind = s.kind === "remind" ? (zh ? "提醒" : "Reminder") : s.kind === "job" ? (zh ? "扩展任务" : "Extension job") : (zh ? "派活" : "Task");   /* S8: kind "job" = an extension's scheduled function (docs/extensions.md) */
   const sw = fin ? "" : `<button type="button" class="rs-tg sc-tg" data-sct="${esc(s.id)}" role="switch" aria-checked="${!!s.enabled}" aria-label="${s.enabled ? (zh ? "暂停" : "Pause") : (zh ? "开启" : "Turn on")}"><i></i></button>`;
   return `<div class="rs-row sc-row${s.enabled ? "" : " rs-off"}${fin ? " sc-fin" : ""}" data-sc="${esc(s.id)}"${it ? ` data-item="${esc(it)}"` : ""}>
       <div class="rs-t">${esc(schAt(s))}</div>
-      <div class="rs-m"><div class="rs-n">${a ? av(a, "rs-av", it || undefined) : ""}<b>${esc(schName(s, a))}</b></div><div class="rs-s"><span class="sc-k ${s.kind === "remind" ? "rm" : "tk"}">${kind}</span>${late ? `<span class="sc-late">${zh ? `迟到 ${late} 分` : `late ${late}m`}</span>` : ""}${a ? esc(aname(a)) + " · " : ""}${esc(schRule(s.rule, true))}</div></div>
+      <div class="rs-m"><div class="rs-n">${a ? av(a, "rs-av", it || undefined) : ""}<b>${esc(schName(s, a))}</b></div><div class="rs-s"><span class="sc-k ${s.kind === "remind" ? "rm" : "tk"}">${kind}</span>${late ? `<span class="sc-late">${zh ? `迟到 ${late} 分` : `late ${late}m`}</span>` : ""}${schBits([a ? esc(aname(a)) : "", esc(schRule(s.rule, true))])}</div></div>
       <div class="rs-r"><div class="sc-ctl">${sw}<button type="button" class="sc-more" data-scm="${esc(s.id)}" aria-label="${zh ? "更多操作" : "More"}" aria-haspopup="menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.5" cy="8" r="1.4"/></svg></button></div><span class="rs-nx">${esc(schNext(s))}</span></div>
       ${fin ? "" : schDots(s, r)}${schLastLine(s, r)}</div>`;
 }
@@ -190,7 +192,7 @@ function schedPage() {
   const on = live.filter(s => s.enabled).length;
   const hint = zh ? "跟管家说一句「明天 9 点提醒我…」就能建" : "Tell the manager “remind me tomorrow at 9…” to add one";
   const top = live.length ? `<div class="rs-h"><b>${zh ? "全部定时" : "All schedules"}</b><span>${on === live.length ? (zh ? `${live.length} 项，全在跑` : `${live.length}, all on`) : zh ? `${live.length} 项 · ${on} 项在跑` : `${live.length} · ${on} on`}</span></div>` : "";
-  const odRow = i => { const a = agent(i.owner); return `<div class="rs-row od" data-item="${esc(i.id)}"><div class="rs-m"><div class="rs-n">${a ? av(a, "rs-av", i.id) : ""}<b>${esc(i.title)}</b></div><div class="rs-s">${zh ? "管家说开工才跑" : "Runs when the manager starts it"} · ${zh ? "上次" : "last"} ${esc(when(i.activity || i.updated))}</div></div><span class="rs-nx dim">${i.paused && i.stage === "doing" ? (zh ? "已暂停" : "Paused") : (zh ? "等管家叫" : "On call")}</span></div>`; };
+  const odRow = i => { const a = agent(i.owner); return `<div class="rs-row od" data-item="${esc(i.id)}"><div class="rs-m"><div class="rs-n">${a ? av(a, "rs-av", i.id) : ""}<b>${esc(i.title)}</b></div><div class="rs-s">${schBits([zh ? "管家说开工才跑" : "Runs when the manager starts it", `${zh ? "上次" : "last"} ${esc(when(i.activity || i.updated))}`])}</div></div><span class="rs-nx dim">${i.paused && i.stage === "doing" ? (zh ? "已暂停" : "Paused") : (zh ? "等管家叫" : "On call")}</span></div>`; };
   const finOpen = doneOpen("sched-fin");
   const restH = (od.length ? `<div class="rs-h"><b>${zh ? "按需常驻" : "On demand"}</b><span>${zh ? "没有固定时间" : "no fixed time"}</span></div><div class="rs-list">${od.map(odRow).join("")}</div>` : "") +
     (fin.length ? `<button type="button" class="df-row sc-finrow" data-donefold="sched-fin" aria-expanded="${finOpen}"><span>${zh ? `已完成的一次性 · ${fin.length}` : `Finished one-offs · ${fin.length}`}</span><i aria-hidden="true">▸</i></button>${finOpen ? `<div class="rs-list sc-list">${fin.sort((a, b) => String(b.finished || b.last).localeCompare(String(a.finished || a.last))).map(schRow).join("")}</div>` : ""}` : "") +

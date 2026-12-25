@@ -1,0 +1,6 @@
+/* ===== t-improve-merge batch 4 (2026-12-23): search and mailbox on a phone (this file loads below 761px) ===== */
+/* r-improve-1207 P4: 取消 right of the search field (40px tall to tap, the text sits on the row's right edge) */
+.ms-bar { display: flex; align-items: center; gap: 4px; }
+.ms-bar > .ms-in { flex: 1 1 0; min-width: 0; }
+.ms-cancel { flex: none; min-height: 42px; margin-right: -8px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--ink2); font: 500 var(--fs-15) var(--f-sys); white-space: nowrap; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background-color var(--m-quick) ease-out; }
+.ms-cancel:active { background: var(--chip); }

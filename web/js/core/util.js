@@ -28,4 +28,11 @@ const DRAFT = {
   set(k, txt) { if (!k) return; const d = DRAFT.all(), had = !!d[k]; if (txt && txt.trim()) d[k] = { t: txt, at: new Date().toISOString() }; else if (had) delete d[k]; else return; LS.set("drafts", d); },
 };
 
-export { $, $$, LS, DRAFT };
+/* r-improve-1209 P2: text fades out at the edge it scrolls under, by as much as there is hidden there (px, up to `most`). Look only: css
+   (.fade-e, desk) draws it from --ft / --fb, nothing is laid out again. */
+const fadeEdges = (el, most, bottom) => {
+  const px = n => Math.max(0, Math.min(most, Math.round(n))) + "px", top = px(el.scrollTop), end = bottom ? px(el.scrollHeight - el.clientHeight - el.scrollTop) : "0px", k = top + end;
+  if (el._fe === k) return; el._fe = k;
+  el.classList.toggle("fade-e", k !== "0px0px"); el.style.setProperty("--ft", top); el.style.setProperty("--fb", end);
+};
+export { fadeEdges, $, $$, LS, DRAFT };

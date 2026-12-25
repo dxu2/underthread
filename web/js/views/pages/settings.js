@@ -37,6 +37,9 @@ const stRow = (b, sm, right, attrs = "", tag = "button") => `<${tag} ${tag === "
 const stSeg = (key, list, on, attr) => `<div class="seg st-seg" data-seg="${esc(key)}" role="radiogroup">${list.map(([v, zh, en]) => `<button type="button" class="seg-i ${v === on ? "on" : ""}" role="radio" aria-checked="${v === on}" ${attr}="${v}">${UI.lang === "en" ? en : zh}</button>`).join("")}</div>`;
 const stSw = on => `<span class="sw ${on ? "on" : ""}" aria-hidden="true"><i></i></span>`;
 const stSec = (h, rows) => `<section class="st-sec"><h4>${h}</h4>${rows}</section>`;
+/* r-improve-1208 P2: the line under 手机首页 describes the option that is on */
+const phSub = (w, en) => w ? (en ? "Widgets: the desk's widgets in two columns; hold one or tap Edit to size it S / M / L" : "小组件：和电脑一样的小组件，两列排；长按或点「编辑」可改 S / M / L")
+  : (en ? "List: four numbers on top, then the cards waiting for you, one under another" : "列表：最上面是 4 个数字，下面是等你拍板的卡，一张张排下来");
 function stGeneral() {
   const en = UI.lang === "en", R = document.documentElement, mode = themeMode(), cur = R.dataset.theme === "white" ? "white" : "dark";
   const sys = matchMedia("(prefers-color-scheme: dark)").matches ? (en ? "system is dark" : "系统是深色") : matchMedia("(prefers-color-scheme: light)").matches ? (en ? "system is light" : "系统是浅色") : (en ? "by clock, 07–19 day" : "按时间：07–19 点用昼");
@@ -45,7 +48,7 @@ function stGeneral() {
       stSeg("tmode", [["auto", "自动", "Auto"], ["dark", "夜", "Night"], ["white", "昼", "Day"]], mode === "auto" ? "auto" : cur, "data-tmode"), "", "div")
     + utRow(en) + texRow(en)
     + (ut => { const st = ut ? stageSaved() : !!R.dataset.stage; return stRow(en ? "Stage background" : "舞台背景", stageSub(en, ut), stSw(st), `data-stage-tog aria-pressed="${st}"` + (ut ? ' aria-disabled="true" style="display:none"' : ""), "button").replace('class="st-row"', `class="st-row${ut ? " st-dis" : ""}"`); })(!!R.dataset.ut)
-    + (MOBQ.matches ? stRow(en ? "Phone home" : "手机首页", en ? "Widgets: the desk's widgets in two columns; hold one or tap Edit to size it S / M / L" : "小组件：和电脑一样的小组件，两列排；长按或点「编辑」可改 S / M / L",
+    + (MOBQ.matches ? stRow(en ? "Phone home" : "手机首页", phSub(LS.get("phoneHome", "list") === "widgets", en),
         stSeg("phhome", [["list", "列表", "List"], ["widgets", "小组件", "Widgets"]], LS.get("phoneHome", "list") === "widgets" ? "widgets" : "list", "data-phhome-set"), "", "div") : "")   /* t-home-sml P2: per device, default list */
     + stRow(en ? "Yarn kitten" : "小猫彩蛋", "", stSw(ykOn()), `data-yk-tog aria-pressed="${ykOn()}"`)   /* t-yarn-sleep: per device, default on, no caption on purpose */
     + stRow(en ? "Power saving" : "省电模式", psSub(psNow()), stSw(psNow()), `data-power-tog aria-pressed="${psNow()}"`)
@@ -209,6 +212,8 @@ function wireSettings() {
     const b = e.target.closest && e.target.closest("[data-phhome-set]"); if (!b) return;
     const v = b.dataset.phhomeSet === "widgets" ? "widgets" : "list"; LS.set("phoneHome", v);
     b.parentElement.querySelectorAll("[data-phhome-set]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); });
+    const sm = b.closest(".st-row").querySelector(".st-tx small"), tx = phSub(v === "widgets", UI.lang === "en");
+    if (sm && sm.textContent !== tx) { sm.textContent = tx; if (!RMQ_S.matches) sm.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }); }
   });
   document.addEventListener("click", e => {   /* t-yarn-sleep: 小猫彩蛋, flipped in place like 省电模式 */
     const p = e.target.closest && e.target.closest("[data-yk-tog]"); if (!p) return;
@@ -254,7 +259,7 @@ function wireSettings() {
     const en = UI.lang === "en", all = items().filter(i => i.stage !== "done" && ["main", "side"].includes(i.category));
     const content = all.filter(isContent), skipped = all.filter(i => !isContent(i));
     const wk = pipeWeek(content);
-    const bar = `<div class="ph-bar"><span class="count">${en ? "Days booked this week" : "本周已排"} <b>${wk.used}</b>${en ? "" : " 天"}</span><span class="count">${en ? "In production" : "在制作"} <b>${content.length}</b></span></div>`;
+    const bar = `<div class="ph-bar"><span class="count">${wk.used ? `${en ? "Days booked this week" : "本周已排"} <b>${wk.used}</b>${en ? "" : " 天"}` : en ? "Nothing scheduled this week" : "本周还没排发布"   /* r-improve-1212 P5 */}</span><span class="count">${en ? "In production" : "在制作"} <b>${content.length}</b></span></div>`;
     const empty = !content.length ? `<div class="pl-empty"><b>${en ? "No content items yet." : "还没有内容单子。"}</b>
       ${en ? "Main / side quests with a platform, a <code>pipe:&lt;stage&gt;</code> tag, or a content owner (" + contentRoles().map(a => esc(a.id)).join(", ") + ") show up here, one column per production stage. Calendar entries for this week fill the slots above."
         : "主线 / 支线里，标了平台、带 <code>pipe:阶段</code> 标签、或者负责人是内容组（" + contentRoles().map(a => esc(aname(a))).join("、") + "）的卡，会按制作阶段出现在下面七列。上面的发布位读的是日程里本周的条目。"}</div>` : "";
@@ -262,12 +267,15 @@ function wireSettings() {
       const g = content.map(i => ({ i, p: pipeOf(i) })).filter(x => x.p.k === p.k).sort((a, b) => byAct(a.i, b.i));
       const who = pipeWho(p).map(w => w === "me" ? `<span class="pl-me">${en ? "You" : "你"}</span>` : av(agent(w), "sm")).join("");
       return `<div class="pl-col${g.length ? "" : " none"}" data-pdrop="${p.k}"><div class="col-h"><span>${pipeName(p)}</span><span class="pl-who">${who}<i>${g.length}</i></span></div>
-        <div class="pl-d">${esc(en ? p.de : p.d)}</div>${g.map(x => pipeCard(x.i, x.p.guess)).join("")}</div>`;
+        <div class="pl-d">${esc(en ? p.de : p.d)}</div>${g.map(x => pipeCard(x.i)).join("")}</div>`;
     }).join("");
+    /* r-improve-1209 P3: one line for all cards placed by their owner, instead of a 「推断」 tag on each. Phones cannot drag, so there it only says how they were placed. */
+    const ng = content.filter(i => pipeOf(i).guess).length, ph = MOBQ.matches, one = ng === 1;
+    const guess = ng ? `<p class="pl-gs">${ph ? (en ? `${ng} card${one ? "" : "s"} without a stage, placed by owner` : `${ng} 张卡还没定阶段，先按负责人放`) : en ? `${ng} card${one ? " has" : "s have"} no stage yet and sit${one ? "s" : ""} in ${one ? "its" : "their"} owner's column. Drag one to another column to ask the manager to set it` : `${ng} 张卡还没定阶段，是按负责人放的；拖到别的列会请管家定下来`}</p>` : "";
     /* t-ri1108-a P5: one line + 「展开 ›」; the list opens one card per line. RI8.skip keeps it open across poll rebuilds; the click flips the class in place. */
     const skip = skipped.length ? `<div class="pl-skip${RI8.skip ? " ri8-open" : ""}"><div class="ri8-skip-h"><span>${en ? `${skipped.length} more main/side card${skipped.length > 1 ? "s are" : " is"} not in the pipeline: no platform chosen, and the owner does not make content` : `另有 ${skipped.length} 张主线/支线卡不进制作线：没选发布平台，负责人也不做内容`   /* r-improve-1120 P5: no 「pipe 标签」 jargon */}</span><button type="button" class="ri8-skip-t" data-ri8-skip aria-expanded="${RI8.skip}">${RI8.skip ? (en ? "Hide ‹" : "收起 ‹") : (en ? "Show ›" : "展开 ›")}</button></div><div class="ri8-skip-l"><div>${skipped.map(i => `<a href="#" data-item="${esc(i.id)}">${esc(i.title)}</a>`).join("")}</div></div></div>` : "";
     /* t-ui-fix-r2 audit P2-10: at 1100 the last columns sit past the edge behind a faint fade only; a line under the board says so (shown only while .more) and scrolls on click */
-    return pageHead("pipe", bar) + wk.html + empty + `<div class="pl-board">${cols}</div><button type="button" class="pl-more-h" data-pl-next>${en ? "More stages to the right · scroll →" : "右边还有阶段 · 横向滚动 →"}</button>` + skip;
+    return pageHead("pipe", bar) + wk.html + empty + guess + `<div class="pl-board">${cols}</div><button type="button" class="pl-more-h" data-pl-next>${en ? "More stages to the right · scroll →" : "右边还有阶段 · 横向滚动 →"}</button>` + skip;
   };
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-ri8-skip]"); if (!b) return;

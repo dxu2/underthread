@@ -67,7 +67,7 @@
   transition: border-color .3s, transform .4s var(--ease), box-shadow .4s; }
 .mini:hover { border-color: var(--line3); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.35), 0 0 0 1px var(--glow-b); }
 .mini .t { font-weight: 600; line-height: 1.35; margin-bottom: 5px; overflow-wrap: anywhere; }
-.mini .m { display: flex; gap: 6px; align-items: center; font-size: var(--fs-11); color: var(--dim); }
+.mini .m { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; font-size: var(--fs-11); color: var(--dim); } .mini .m > span { white-space: nowrap; }
 
 /* ---------- drawer (item detail) ---------- */
 #drawer { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;

@@ -68,7 +68,7 @@ function actRow(o) {   // one shared row: avatar (+unread dot) | name + title ..
     <span class="act-av">${o.av}${o.unread ? `<i class="act-dot"></i>` : ""}</span>
     <div class="act-main">
       <div class="act-l1"><b class="act-nm">${esc(o.name)}</b>${o.title ? `<span class="act-ti">${esc(o.title)}</span>` : ""}<time class="act-tm">${o.time}</time></div>
-      <div class="act-l2"><span class="act-pv">${esc(o.preview)}</span>${ws.length ? wkTag(ws) : o.chip ? `<span class="act-chip">${esc(o.chip)}</span>` : ""}${o.extra || ""}${actN(o)}</div>
+      <div class="act-l2"><span class="act-pv">${esc(o.preview)}</span>${ws.length ? wkTag(ws, "", o.wkShort) : o.chip ? `<span class="act-chip">${esc(o.chip)}</span>` : ""}${o.extra || ""}${actN(o)}</div>
     </div></div>`;
 }
 

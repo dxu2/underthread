@@ -3,8 +3,8 @@
 // the code used to run, so listeners register in the same order as before.
 
 import { $ } from "../core/util.js";
-import { agoH, rowLabel, srvT, stageLabel, t, titleEn, whenH, whoName } from "../core/i18n.js";
-import { ST, UI, archIx, archTitle, busy, grpOf, items, mailAll, mailOlder, mailUnread, unreadM, onYou, onYouCard, snoozed, waitSince } from "../core/store.js";
+import { agoH, dayKey, rowLabel, srvT, stageLabel, t, titleEn, whenH, whoName } from "../core/i18n.js";
+import { ST, UI, archIx, archTitle, busy, byAct, laneOf, items, mailAll, mailOlder, mailUnread, unreadM, onYou, onYouCard, snoozed, waitSince } from "../core/store.js";
 import { agent, aname, av } from "../core/av.js";
 import { api, postAct, toast, utEmpty } from "../core/ui.js";
 import { go } from "../core/router.js";
@@ -51,19 +51,25 @@ const LOG_ZH = [[/^reply on \S+$/, () => "在卡上回复"], [/^upsert \S+ \[(\w
   [/^answer \S+$/, () => "回答了问题"], [/^approve \S+$/, () => "批准"], [/^comment \S+$/, () => "评论"], [/^ask \w+: (.*)$/, m => `提问：${m[1]}`], [/^ask-close \w+$/, () => "问题已关闭"],
   [/^lesson$/, () => "规则提议"], [/^chat$/, () => "发消息"], [/^done \S+$/, () => "关单"], [/^dm$/, () => "私信"]];
 /* r-improve-1121 P5: list cards drop the 「用户 11-20 21:49：」 source note the manager puts in front of a summary (it ate half of the two lines).
-   Only that exact shape; detail, search and the stored summary keep it. */
-const SUM_SRC = /^用户\s*\d{1,2}-\d{1,2}(?:\s+\d{1,2}:\d\d)?\s*(?:提|定|批)?(?:（[^）]{0,30}）)?：\s*/;
+   r-improve-1127 P4: 「用户 10:15：」, 「用户 9:05 DM：」, 「用户 5-01 10:15 私信：」 too: a date or a time (or both), then a note of up to 8 characters
+   and / or one in brackets, then a colon. 「用户：「…」」 goes as well; 「用户研究：」 has no date and stays. Detail, search and the stored summary keep it. */
+const SUM_SRC = (() => {
+  const day = "(?:\\d{4}-)?\\d{1,2}-\\d{1,2}", time = "\\d{1,2}:\\d\\d(?:\\s*[–-]\\s*\\d{1,2}:\\d\\d)?", no = "：:，。；！？、「」（）()";
+  return new RegExp(`^用户\\s*(?:${day}(?:\\s+${time})?|${time})(?![\\d:])\\s*(?:[^\\s\\d${no}][^${no}]{0,7})?(?:（[^）]{0,30}）)?\\s*(?:：|:(?!\\d))\\s*|^用户\\s*[：:]\\s*(?=「)`);
+})();
 function sumPv(s) { s = String(s || ""); const m = SUM_SRC.exec(s); return mailPv(m && s.length > m[0].length ? s.slice(m[0].length) : s); }
 function logText(s) { s = String(s ?? ""); if (UI.lang === "en") return srvT(s); for (const [re, fn] of LOG_ZH) { const m = re.exec(s); if (m) return fn(m); } return s; }
 function logRows(list) {
   if (!UI.logAgent) list = list.filter(l => l.text !== "mail_read");   /* t-ui-fix-r2 audit P2-5: 全部 hides the ~half of rows that were 「我 · mail_read」; the 我 filter still lists them */
-  if (MOBQ.matches) return list.map(l => ({ l }));   // desktop only for now
+  /* at (r-improve-1220 P2) = how many lines of the list are covered up to and with this row: a folded or hidden line counts, so 「还有 N 条」 is exact */
+  if (MOBQ.matches) return list.map((l, i) => ({ l, at: i + 1 }));   // desktop only for now
   const HB = /^(Online: watching the inbox|在线：盯收件箱)/, AID = /^agent [0-9a-f]{12,}$/, out = [];
-  for (const l of list) {
-    const x = l.text || ""; if (AID.test(x)) continue;
-    if (HB.test(x)) { const p = out[out.length - 1]; if (p && p.hb && p.l.agent === l.agent) { p.n++; continue; } out.push({ l, hb: true, n: 1 }); }
-    else out.push({ l });
-  }
+  const day = l => dayKey(new Date(l.t));
+  list.forEach((l, i) => {
+    const x = l.text || "", at = i + 1, p = out[out.length - 1]; if (AID.test(x)) { if (p) p.at = at; return; }
+    if (HB.test(x)) { if (p && p.hb && p.l.agent === l.agent && day(p.l) === day(l)) { p.n++; p.at = at; return; } out.push({ l, hb: true, n: 1, at }); }
+    else out.push({ l, at });
+  });
   return out;
 }
 /* t-ri1104-p4: a 「待审核: <title>」 mail only repeats line 1 (the title) and goes stale once the card moves on.
@@ -92,7 +98,7 @@ const sansName = (title, name) => { let t = String(title || ""), k = 0; const re
 function mailRow(g) {
   const m = g.last, it = m.item ? ST.items.find(i => i.id === m.item) : null, a = m.agent ? agent(m.agent) : null;
   const unread = g.ms.some(unreadM);
-  return actRow({ attr: `data-mail="${esc(m.id)}" data-mailids="${g.ms.map(x => x.id).join(",")}"`, av: a ? av(a, "", m.item) : av("me"), ws: it ? workersOf(it.id) : [], unread,
+  return actRow({ attr: `data-mail="${esc(m.id)}" data-mailids="${g.ms.map(x => x.id).join(",")}"`, av: a ? av(a, "", m.item) : av("me"), ws: it ? workersOf(it.id) : [], wkShort: true, unread,
     name: a ? aname(a) : whoName("me"), title: sansName(it ? it.title : archTitle(m.item), a && aname(a)), time: agoH(m.t), preview: REV_MAIL.test(m.text || "") && it ? cardLine(it, a) : mailPv(m.text, a),
     chip: it ? rowLabel(it) : (m.kind === "reply" ? t("replies") : t("updates")), n: g.ms.length, un: g.ms.filter(unreadM).length });
 }
@@ -115,13 +121,20 @@ function mailboxEls() {
 }
 /* t-ri1114-a P2: in the drop-down, letters next to each other from one card and one person are one row (newest first).
    A 「待审核: 卡名」 letter only repeats the title: the row is labelled 待审核 and shows the reply text instead. Letters without a card stay one per row. */
+/* r-improve-1127 P3: one delivery is one row: the steward's 「待审核」 letter next to the teammate's own reply on that card (written within MB_DLV of
+   each other) joins it; the row carries the name of the one who wrote the reply. Between two people's replies it goes to the card owner's, and when
+   neither is the owner to the closer one, on a tie the older (a teammate replies, then hands in). */
+const MB_DLV = 30 * 60e3;
 function mbGroups(list) {
-  const gs = [];
-  for (const m of list) {
-    const g = gs[gs.length - 1];
-    if (g && m.item && g.last.item === m.item && g.last.agent === m.agent) g.ms.push(m); else gs.push({ last: m, ms: [m] });
-  }
-  for (const g of gs) { g.rv = g.ms.some(x => REV_MAIL.test(x.text || "")); g.body = g.ms.find(x => !REV_MAIL.test(x.text || "")) || g.last; }
+  const gs = [], rv = m => REV_MAIL.test(m.text || ""), body = g => g.ms.find(x => !rv(x)) || g.last;
+  const gap = (a, b) => Math.abs(Date.parse(a.t) - Date.parse(b.t));
+  list.forEach((m, i) => {
+    const g = gs[gs.length - 1], b = g && body(g), p = g && g.ms[g.ms.length - 1], o = list[i + 1];
+    const two = rv(m) && o && o.item === m.item && !rv(o) && gap(m, o) <= MB_DLV && b && o.agent !== b.agent, own = two && (items().find(x => x.id === m.item) || {}).owner;
+    const older = two && (o.agent === own || (b.agent !== own && gap(m, o) <= gap(p, m)));
+    if (g && m.item && g.last.item === m.item && (b.agent === m.agent || (rv(b) !== rv(m) && gap(p, m) <= MB_DLV && !older))) g.ms.push(m); else gs.push({ last: m, ms: [m] });
+  });
+  for (const g of gs) { g.rv = g.ms.some(rv); g.body = body(g); }
   return gs;
 }
 /* t-mailbox-theme A: each row names its card (the same reply sent on 3 cards no longer reads as 3 identical rows); letters without a card say 私信.
@@ -139,7 +152,17 @@ function mbRow(g, i, ix) {   /* r-improve-1121 P2: one row of the drop-down; the
   const en = UI.lang === "en", kindName = { reply: t("replies"), update: t("updates") };
   const m = g.body, rv = g.rv, n = g.ms.length;
   return `<div class="mb-i ${g.ms.some(unreadM) ? "unread" : ""}" data-mail="${esc(g.last.id)}"${n > 1 ? ` data-mailids="${g.ms.map(x => x.id).join(",")}"` : ""} style="--i:${Math.min(i, 8)}">
-    ${m.agent ? av(agent(m.agent), "sm") : "<span class=\"av sm\"></span>"}<div class="mb-b"><div class="mb-m"><b>${m.agent ? esc(aname(agent(m.agent))) : ""}</b>${rv ? `<i class="ri14-rv">${en ? "Review" : "待审核"}</i>` : kindName[m.kind] ? `<i>${esc(kindName[m.kind])}</i>` : ""}<span>${whenH(g.last.t)}${n > 1 ? (en ? ` · ${n}` : ` · ${n} 条`) : ""}</span></div>${mbCard(g.last, ix)}<div class="mb-x">${esc(mailPv(m.text, m.agent && agent(m.agent)))}</div></div><span class="u"></span></div>`;
+    ${m.agent ? av(agent(m.agent), "sm") : "<span class=\"av sm\"></span>"}<div class="mb-b"><div class="mb-m"><b>${m.agent ? esc(aname(agent(m.agent))) : ""}</b>${rv ? `<i class="ri14-rv">${en ? "Review" : "待审核"}</i>` : kindName[m.kind] ? `<i>${esc(kindName[m.kind])}</i>` : ""}<span>${whenH(g.last.t)}${n > 1 ? (en ? ` · ${n}` : ` · ${n} 条`) : ""}</span></div>${mbCard(m, ix)}<div class="mb-x">${esc(mailPv(m.text, m.agent && agent(m.agent)))}</div></div><span class="u"></span></div>`;
+}
+/* r-improve-1217 P5: 「紧急活动」 with no letters used to say 「线头都收好了」 while urgent cards were still open: name those cards, a tap opens one.
+   Every other filter, and no open urgent card: the plain empty state. Same block in the drop-down, the desk page and the phone page. */
+const MB_UG = 5;
+function mbEmpty(text, cls = "empty") {
+  const en = UI.lang === "en", L = UI.mailFilter === "urgent" ? items().filter(i => i.category === "urgent" && i.stage !== "done" && !i.archived).sort(byAct) : [], n = L.length;
+  if (!n) return utEmpty(text, cls);
+  return `<div class="mb-ug">${utEmpty(en ? `But ${n} urgent card${n > 1 ? "s are" : " is"} still open` : `但还有 ${n} 张紧急卡没办完`, cls, en ? "No new urgent letters" : "信箱里没有紧急活动的新消息")}<div class="mb-ugl">${
+    L.slice(0, MB_UG).map(i => `<div class="rt-r mb-ugi" data-item="${esc(i.id)}" role="link" tabindex="0"><span class="rt-t">${esc(en ? titleEn(i.title, i) : i.title)}</span><i class="act-chip">${esc(rowLabel(i))}</i></div>`).join("")}${
+    n > MB_UG ? `<button type="button" class="btn-s mb-uga" data-go="urgent">${en ? `All ${n}` : `全部 ${n} 张`} ›</button>` : ""}</div></div>`;
 }
 function renderMailbox(enter) {
   if (!MB.open) return;
@@ -150,7 +173,7 @@ function renderMailbox(enter) {
   const keep = $(".mb-list", box) ? $(".mb-list", box).scrollTop : 0;
   box.innerHTML = `<div class="mb-h"><div class="mb-t"><b>${t("mail")}</b><span>${UI.lang === "en" ? `${unread} unread` : `${unread} 条未读`}</span></div><button class="btn-s" data-mailall>${t("mark_all")}</button></div>
     <div class="mb-f"><div class="seg" data-seg="mailbox">${fs.map(([k, n]) => `<button class="seg-i ${f === k ? "on" : ""}" data-mailf="${k}">${n}</button>`).join("")}</div></div>
-    <div class="mb-list ${enter ? "mb-enter" : ""}">${list.length ? list.map((g, i) => mbRow(g, i, ix)).join("") : utEmpty(t("empty"))}</div>
+    <div class="mb-list ${enter ? "mb-enter" : ""}">${list.length ? list.map((g, i) => mbRow(g, i, ix)).join("") : mbEmpty(t("empty"))}</div>
     <button class="mb-all" data-mbfull>${UI.lang === "en" ? "View all" : "查看全部"} →</button>`;
   $(".mb-list", box).scrollTop = keep;
   if (enter) setTimeout(() => { const l = $(".mb-list", box); l && l.classList.remove("mb-enter"); }, 700);
@@ -175,7 +198,7 @@ function wkFrom() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.ge
 function homeCounts() {   // t-imp-p1: review = 等你拍板 (review items + plans / questions parked in waiting)
   const its = items(), wk = wkFrom(), rev = its.filter(i => onYouCard(i) && i.id !== RV.pending);
   const nr = newReplies().length, cards = rev.length + its.filter(i => awaitsUser(i) && !busy(i) && !snoozed(i)).length;   /* r-improve-1121 P3: the phone hero splits the number */
-  return { review: cards + nr, cards, nr, doing: its.filter(i => grpOf(i) === "doing").length, todo: its.filter(i => grpOf(i) === "todo").length,
+  return { review: cards + nr, cards, nr, doing: its.filter(i => laneOf(i) === "doing").length, todo: its.filter(i => laneOf(i) === "todo").length, standing: its.filter(i => laneOf(i) === "standing").length,   /* r-improve-1214 P2 */
     week: its.filter(i => i.stage === "done" && i.closed && new Date(i.closed) > wk).length, oldest: rev.length ? Math.min(...rev.map(i => Date.parse(waitSince(i)))) : null   /* r-improve-1119 P1 */ };
 }
 // ===== t-home-newreplies: 「新回复」 = the server's reply mail (kind "reply", written for every msg / reply an agent posts on a card; log lines and events
@@ -290,8 +313,9 @@ function wireMail2() {
   { const mo = document.getElementById("modal"); if (mo) new MutationObserver(() => { if (!mo.hidden && MB.open) closeMailbox(); }).observe(mo, { attributes: true, attributeFilter: ["hidden"] }); }
   document.addEventListener("click", e => {
     if (e.target.closest("[data-mbfull]")) { closeMailbox(); go("mail"); return; }
-    if (MB.open && e.target.closest("#mailbox [data-mail]")) setTimeout(closeMailbox, 0);
+    if (MB.open && e.target.closest("#mailbox :is([data-mail], [data-item], [data-go])")) setTimeout(closeMailbox, 0);
   });
+  document.addEventListener("keydown", e => { if (MB.open && (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("#mailbox .mb-ugi")) setTimeout(closeMailbox, 0); });
 }
 
-export { sansName, mailGroups, tablePv, mailPv, sumPv, LOG_ZH, logText, logRows, REV_MAIL, cardLine, mailRep, mailRow, mailFiltered, MB, mailboxEls, mbGroups, mbCard, mbRow, renderMailbox, openMailbox, closeMailbox, wkFrom, homeCounts, nrMail, nrCard, newReplies, nrDot, nrFirst, nrBlock, chatMail, chatSeenSrv, srvSeen, seenOf, unreadOf, unreadTag, chatMailRead, itemMailRead, doneMailRead, nrRead, rdaApply, rdaCommit, rdaStart, rdaTake, wireMail, wireMail2 };
+export { sansName, mailGroups, tablePv, mailPv, sumPv, LOG_ZH, logText, logRows, REV_MAIL, cardLine, mailRep, mailRow, mailFiltered, MB, mailboxEls, mbGroups, mbCard, mbRow, mbEmpty, renderMailbox, openMailbox, closeMailbox, wkFrom, homeCounts, nrMail, nrCard, newReplies, nrDot, nrFirst, nrBlock, chatMail, chatSeenSrv, srvSeen, seenOf, unreadOf, unreadTag, chatMailRead, itemMailRead, doneMailRead, nrRead, rdaApply, rdaCommit, rdaStart, rdaTake, wireMail, wireMail2 };

@@ -67,10 +67,15 @@
 .docs { display: grid; grid-template-columns: 240px 1fr; gap: 26px; min-height: 60vh; }
 .docs .dl { padding-right: 12px; font-size: var(--fs-13); position: relative; }
 .docs .dl::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: linear-gradient(var(--line2), transparent); }
-.docs .dl .g { font-size: var(--fs-11); letter-spacing: .35em; color: var(--dim); margin: 16px 0 6px; font-family: var(--f-display); text-transform: uppercase; }
-.docs .dl button { display: block; text-align: left; padding: 4px 8px; color: var(--ink2); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .3s, background .3s; border-left: 1px solid transparent; }
+.docs .dl .g { font-size: var(--fs-12); letter-spacing: .04em; color: var(--dim); margin: 16px 0 6px; font-family: var(--f-cjk); }
+.docs .dl button { display: block; text-align: left; padding: 4px 8px; color: var(--ink2); width: 100%; overflow-wrap: anywhere; line-height: 1.35; transition: color .3s, background .3s; border-left: 1px solid transparent; }   /* r-improve-1215 P2: a long name wraps, its folder is the part that matters */
 .docs .dl button:hover { color: var(--ink); }
 .docs .dl button.on { color: var(--ink); background: linear-gradient(90deg, var(--glow-b), transparent); border-left-color: var(--glow); }
+.docs .dcs-own { display: inline-block; font-size: var(--fs-11); line-height: 1.5; padding: 0 6px; border-radius: 6px; white-space: nowrap; color: var(--ink2); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.docs .dcs-at { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 0 0 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-12); color: var(--ink2); }
+.docs .dcs-at code { overflow-wrap: anywhere; min-width: 0; }
+.docs .dcs-at button { min-height: 26px; padding: 2px 10px; border: 1px solid var(--line2); border-radius: 999px; color: var(--ink2); font-size: var(--fs-12); }
+.docs .dcs-at button:hover { color: var(--ink); border-color: var(--line3); }
 .docs .doc-back { display: none; }   /* t-phone-docs: phone only (mobile.css) */
 .plats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .plat { background: linear-gradient(180deg, var(--panel), transparent); border: 1px solid var(--line); padding: 16px; position: relative; }

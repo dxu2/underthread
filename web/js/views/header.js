@@ -8,7 +8,7 @@
    plus a negative animation-delay, so a poll re-render continues the motion instead of replaying it. First sight after page load = no motion.
    No infinite animation here (fx.js would mark one with data-ip anyway), no blinking dot; prefers-reduced-motion turns the motion off in CSS. ===== */
 import { $, LS } from "../core/util.js";
-import { D, ago, dayKey, hm, pad, relH, srvLocal, srvT, t, when } from "../core/i18n.js";
+import { D, ago, dayKey, dayOff, hm, pad, relH, srvLocal, srvT, t, when } from "../core/i18n.js";
 import { ST, UI, mailUnread } from "../core/store.js";
 import { agent, agents, aname, avatarUrl, tintOf } from "../core/av.js";
 import { api, toast } from "../core/ui.js";
@@ -90,7 +90,7 @@ function nextEvent() {
   if (due) return `<b class="sy-due">${UI.lang === "en" ? "Due, not sent" : "到点未派"} · ${esc(due.time)} ${esc(due.title)}</b>`;
   const ev = [...(ST.calendar || []).map(c => ({ ...c, d: new Date(`${c.date}T${c.time || "00:00"}`) })), ...runs].filter(c => c.d > now && !isNaN(c.d)).sort((a, b) => a.d - b.d)[0];
   if (!ev) return "";   // t-cal-fold: no upcoming event -> the header leaves the NEXT segment out
-  const lbl = dayKey(ev.d) === dayKey(now) ? t("today_w") : dayKey(ev.d) === dayKey(new Date(Date.now() + 864e5)) ? t("tomorrow") : `${ev.d.getMonth() + 1}/${ev.d.getDate()}`;
+  const lbl = dayKey(ev.d) === dayKey(now) ? t("today_w") : dayKey(ev.d) === dayOff(1) ? t("tomorrow") : `${ev.d.getMonth() + 1}/${ev.d.getDate()}`;
   return `<b>${lbl} ${esc(ev.time || "")} ${esc(ev.title)}</b>`;
 }
 function mgrState() {
@@ -139,14 +139,14 @@ function clock(iso) {
 // is unknown (the reading is from before the reset), never "100% 已回满".
 const USAGE_STALE = 20;   // t-stamina-stale: was 30; past this the orb greys out and the subtitle says how old the reading is
 const ageShort = iso => { const d = D(iso); if (!d) return ""; const m = Math.max(0, Math.round((Date.now() - d) / 6e4)), en = UI.lang === "en";
-  return m < 60 ? (en ? `${m} min ago` : `${m} 分钟前`) : m < 48 * 60 ? (en ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 60)} 小时前`) : when(iso); };
+  return m < 60 ? (en ? `${m} min ago` : `${m} 分钟前`) : m < 24 * 60 ? (en ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 60)} 小时前`) : when(iso); };
 function ageTxt(iso) {
   const d = D(iso); if (!d) return "";
   const m = Math.max(0, Math.round((Date.now() - d) / 6e4)), en = UI.lang === "en";
   if (m < 1) return t("just");
   if (m < 60) return en ? `${m} min ago` : `${m} 分钟前`;
   const h = Math.floor(m / 60), r = m % 60;
-  if (h < 48) return en ? `${h}h${r ? ` ${r}m` : ""} ago` : `${h} 小时${r ? ` ${r} 分钟` : ""}前`;
+  if (h < 24) return en ? `${h}h${r ? ` ${r}m` : ""} ago` : `${h} 小时${r ? ` ${r} 分钟` : ""}前`;
   return when(iso);
 }
 function usageSrc(src) {

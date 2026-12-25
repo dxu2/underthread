@@ -75,7 +75,8 @@
       + `<p>${esc(line(n))}</p><small>${esc(sub)}</small></div><button class="wt-x" type="button" aria-label="${en() ? "Dismiss" : "关闭"}">×</button>`;
     el._n = n;
     b.prepend(el);
-    while (b.children.length > MAX) out(b.lastElementChild, true);
+    /* remove here, not through out(): out() returns at once for a card that is already sliding away, the count never fell and the page froze for good */
+    while (b.children.length > MAX) { const x = b.lastElementChild; x._gone = true; clearTimeout(x._t); x.remove(); }
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("in")));
     arm(el);
   }

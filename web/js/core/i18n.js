@@ -10,7 +10,7 @@ import { routineOf, snzText } from "../views/drawer.js";
 import { onYouKind } from "../views/pages/review.js";
 import { render } from "../app.js";
 const T = {
-  zh: { quests: "委托", all_quests: "全部", search_ph: "搜索条目和对话",
+  zh: { quests: "委托", all_quests: "全部", search_ph: "搜索单子、草稿和对话",
     review: "首页", main: "主线",   // t-nav-home: display name only (the page key stays "review")
     side: "支线", daily: "杂活", urgent: "紧急活动", ongoing: "定时",
     pipe: "制作线", board: "委托板", logs: "日志", reports: "报告", channels: "频道", studio: "制作", notes: "笔记", market: "招聘市场", crew: "团队", docs: "文档", assets: "素材", roles: "角色", mail: "信箱",
@@ -52,7 +52,7 @@ const T = {
     unacked: "待处理", reports_empty: "还没有日报。每天 {t} 管家会自动写一份。",
     docs_pick: "选一个文档", ch_none: "未标平台",
   },
-  en: { quests: "Quests", all_quests: "All", search_ph: "Search items and chats",
+  en: { quests: "Quests", all_quests: "All", search_ph: "Search items, drafts and chats",
     review: "Home", main: "Main quest", side: "Side quest", daily: "Errands", urgent: "Urgent", ongoing: "Schedules",
     pipe: "Pipeline", board: "Board", logs: "Log", reports: "Reports", channels: "Channels", studio: "Studio", notes: "Notes", market: "Hiring", crew: "Team", docs: "Docs", assets: "Assets", roles: "Roster", mail: "Mailbox",
     today: "Today", meetings: "", team: "TEAM", stamina: "Stamina", updated: "updated",
@@ -111,27 +111,31 @@ const rtTag = i => { const r = i && i.stage !== "done" && !busy(i) && routineOf(
 const youTag = i => { const k = onYouKind(i); return k && t(k); };
 const stateTag = i => youTag(i) || rtTag(i) || (idleDoing(i) ? idleL(i) : stageLabel(i.stage));   // r-improve-1126 P2: one state word for list cards, the detail header, ⌘K and phone search
 const rowLabel = i => (snoozed(i) ? "" : youTag(i)) || rtTag(i) || (snoozed(i) ? (UI.lang === "en" ? "Later · " : "稍后 · ") + snzText(i) : idleDoing(i) ? idleL(i) : grpLabel(grpOf(i)));
-const grpLabel = s => s === "review" ? (UI.lang === "en" ? "On you" : "等你拍板") : stageLabel(s);
+const grpLabel = s => s === "review" ? (UI.lang === "en" ? "On you" : "等你拍板") : s === "standing" ? (UI.lang === "en" ? "Ongoing" : "常驻") : stageLabel(s);   /* "standing" = laneOf() */
 
 // ---------- helpers ----------
 const D = iso => iso ? new Date(iso) : null;
 const pad = n => String(n).padStart(2, "0");
 const hm = iso => { const d = D(iso); return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ""; };
 const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/* the calendar day n days from today. Not now ± 24 h: the day the clocks change has 23 or 25 hours, so 00:30 minus 24 h can be the day before yesterday */
+const dayOff = n => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
 function when(iso) {
   const d = D(iso); if (!d) return "";
-  const today = new Date(); const y = new Date(Date.now() - 864e5);
-  if (dayKey(d) === dayKey(today)) return `${t("today_w")} ${hm(iso)}`;
-  if (dayKey(d) === dayKey(y)) return `${t("yesterday")} ${hm(iso)}`;
+  const k = dayKey(d);
+  if (k === dayOff(0)) return `${t("today_w")} ${hm(iso)}`;
+  if (k === dayOff(-1)) return `${t("yesterday")} ${hm(iso)}`;
+  if (d.getFullYear() !== new Date().getFullYear() && Math.abs(Date.now() - d) > 180 * 864e5) return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;   // long ago in another year: the year says more than the minute; 12/30 seen in January needs none
   return `${d.getMonth() + 1}/${d.getDate()} ${hm(iso)}`;
 }
 // t-now-ago: relative/day labels in HTML carry data-rel + data-t; the 20 s wk-el interval re-derives them (only writes when the text changes)
 const relH = (k, iso, txt) => iso ? `<time class="rel" data-rel="${k}" data-t="${esc(iso)}">${txt}</time>` : "";
 const agoH = iso => relH("ago", iso, ago(iso)), whenH = iso => relH("when", iso, when(iso));
+/* r-improve-1208 P3: past a day it says when (「昨天 20:59」 / 「12/6 13:30」), never 「46 小时前」. The hours are rounded, so 23.5 h would already read 「24 小时前」. */
 function ago(iso) {
   const d = D(iso); if (!d) return "";
   const m = Math.round((Date.now() - d) / 6e4);
-  if (m < 1) return t("just"); if (m < 60) return t("ago_m", { n: m }); if (m < 48 * 60) return t("ago_h", { n: Math.round(m / 60) });
+  if (m < 1) return t("just"); if (m < 60) return t("ago_m", { n: m }); if (m < 23.5 * 60) return t("ago_h", { n: Math.round(m / 60) });
   return when(iso);
 }
 const whoName = w => w === "me" ? (ST.meta.owner && !ST.meta.owner.startsWith("<") ? ST.meta.owner : (UI.lang === "en" ? "You" : "我")) : aname(agent(w));
@@ -154,6 +158,7 @@ const SRV_TH = [   /* thread-only shapes (a chat line or mail starting with 回�
   [/^分类 → (\S+)$/, m => "Category → " + (CATS.includes(m[1]) ? t(m[1]) : m[1])],
   [/^稍后 · ([\s\S]+)$/, m => "Later · " + SNZ_EN(m[1])],
   [/^提问 · ([\s\S]*)$/, m => "Asked · " + m[1].replace(/（推荐）/g, " (recommended)").replace(/（/g, " (").replace(/）/g, ")")],   /* question + options are the asker's words */
+  [/^已撤 (\d+) 个过期提问$/, m => `${m[1]} outdated question${m[1] > 1 ? "s" : ""} withdrawn`],
   [/^撤回问题 · ([\s\S]*)$/, m => "Question withdrawn · " + m[1]],
   [/^提交审核 · submitted for review$/, () => "Submitted for review"],
   [/^通话中建卡，已通知管家派单$/, () => "Card made on a call; the manager was told to dispatch it"],
@@ -231,9 +236,18 @@ const SRV_ANY = [   /* mailbox, logs, agent activity, toasts / errors */
   [/^没找到会话记录目录$/, () => "transcript folder not found"],
   [/^发送失败：([\s\S]*)$/, m => "Send failed: " + srvT(m[1])],
 ];
+/* r-improve-1117 P2: server event lines carry an English half (「提交审核 · submitted for review」); the zh UI drops it at display time.
+   Stored text is unchanged (the server and drawer.js still match the English words). */
+const SRV_ZH = [
+  [/^提交审核 · submitted for review$/, () => "提交审核"],
+  [/^完成 · mission complete([\s\S]*)$/, m => "完成" + m[1]],
+  [/^重开 · reopened$/, () => "重开"],
+  [/^created( · [\s\S]*)?$/, m => "建卡" + (m[1] || "")],
+];
 function srvT(s, th) {
   s = String(s ?? "");
-  if (UI.lang !== "en" || !/[\u3400-\u9fff]/.test(s)) return s;
+  if (UI.lang !== "en") { if (th) for (const [re, fn] of SRV_ZH) { const m = re.exec(s); if (m) return fn(m); } return s; }
+  if (!/[\u3400-\u9fff]/.test(s)) return s;
   for (const [re, fn] of th ? SRV_TH.concat(SRV_ANY) : SRV_ANY) { const m = re.exec(s); if (m) return fn(m); }
   return s;
 }
@@ -304,4 +318,4 @@ function srvLocal() {
   }
 }
 
-export { T, t, EN_SUB, CATS, STAGES, PLAT_ZH, PLAT_EN, PLAT, stageLabel, rtTag, stateTag, rowLabel, grpLabel, D, pad, hm, dayKey, when, relH, agoH, whenH, ago, whoName, nmEn, SNZ_EN, SKIP_EN, APV_EN, SRV_TH, SRV_ANY, srvT, TPLN, tplSeed, tplEn, titleEn, summaryEn, srvLocal };
+export { T, t, EN_SUB, CATS, STAGES, PLAT_ZH, PLAT_EN, PLAT, stageLabel, rtTag, stateTag, rowLabel, grpLabel, D, pad, hm, dayKey, dayOff, when, relH, agoH, whenH, ago, whoName, nmEn, SNZ_EN, SKIP_EN, APV_EN, SRV_TH, SRV_ANY, srvT, TPLN, tplSeed, tplEn, titleEn, summaryEn, srvLocal };

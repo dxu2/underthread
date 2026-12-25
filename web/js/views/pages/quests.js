@@ -4,7 +4,7 @@
 
 // t-vis-b2: the phone 委托 tab's 「全部」 page: every live item across categories, grouped by stage like a category page
 import { grpLabel, t } from "../../core/i18n.js";
-import { UI, byAct, grpOf, items } from "../../core/store.js";
+import { UI, byAct, grpOf, items, laneOf } from "../../core/store.js";
 import { MOBQ, QC_CV, card, lsGet, pageHead } from "./common.js";
 import { cardImg, openAsks } from "./review.js";
 function questsPage() {
@@ -46,8 +46,8 @@ function qcGrid(list, o) {
 const doneOpen = pg => lsGet("rt.doneOpen." + pg, false) === true;
 function stageGroups(list, pg, quiet) {   /* quiet: no 「这里的活都做完了」 line (常驻活动 puts the fold under its own schedule) */
   let html = "", live = 0;
-  for (const s of ["review", "doing", "todo", "waiting"]) {
-    const g = list.filter(i => grpOf(i) === s).sort(byAct); if (!g.length) continue;
+  for (const s of ["review", "doing", "todo", "waiting", "standing"]) {   /* r-improve-1214 P2: resting standing cards are their own group, so 待办 · N is the same number here as on the board and the home */
+    const g = list.filter(i => laneOf(i) === s).sort(byAct); if (!g.length) continue;
     const o = i => ({ noCat: i.category === pg, cover: true }), ug = s === "review" && pg !== "urgent" ? g.filter(i => i.category === "urgent") : [];
     live += g.length; html += `<div class="grp-h"><b>${grpLabel(s)}</b> · ${g.length}</div>`;
     if (!ug.length || ug.length === g.length) { html += qcGrid(g, o); continue; }

@@ -510,7 +510,6 @@ html[data-skin="ink"][data-home="widgets"] .wg-review:is(.wy-half, .sz-w) .wg-ro
   html[data-home="widgets"] .wg-mv { left: auto; right: 8px; top: 8px; bottom: auto; }
   html[data-home="widgets"] .wg-x { width: 32px; height: 32px; left: 6px; top: 6px; }
   html[data-home="widgets"] .wg-x::before { content: ""; position: absolute; inset: -6px; }
-  html[data-home="widgets"] #wg.edit .sct-pin { display: none; }   /* its 「M 半行」 is the desk rule; on a phone M is the full row */
   html[data-home="widgets"] .wg-eband { height: 60px; }
 }
 

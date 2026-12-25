@@ -146,6 +146,7 @@ body.kb #drawer .dw-dock { padding-bottom: 10px; }
 #drawer .composer:focus-within .cm-to, #drawer .composer.has .cm-to, #drawer .composer.to-set .cm-to { opacity: 1; pointer-events: auto; }   /* t-sendto-chip: an invisible chip can't be tapped */
 #drawer .composer .cm-to:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 #drawer .composer .cm-to:has(button) { padding-right: 3px; }
+#drawer .composer .cm-own { display: none; }
 #drawer .composer .cm-to .av.sm { width: 20px; height: 20px; }
 #drawer .composer .cm-to button { width: 20px; height: 20px; border-radius: 50%; background: transparent; color: var(--dim); font-size: var(--fs-10); display: grid; place-items: center; margin-left: 1px; }
 #drawer .composer .pending-att { grid-area: att; min-height: 0; overflow: hidden; margin: 0 0 6px; padding: 2px 0; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

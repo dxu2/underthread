@@ -184,7 +184,9 @@ mark.an-hl { background: var(--accent-soft); color: inherit; border-radius: 2px;
 .idc:hover, .idc:focus-visible { background: color-mix(in srgb, currentColor 18%, transparent); outline: none; }
 .idc .idc-av { flex: none; }
 .idc-av { display: inline-block; width: 1.25em; height: 1.25em; border-radius: 50%; background: var(--line2) center / cover no-repeat; }
-.idc b { font-weight: 600; min-width: 0; max-width: 13em; overflow: hidden; text-overflow: ellipsis; }
+.idc b { font-weight: 600; min-width: 0; max-width: 22em; overflow: hidden; text-overflow: ellipsis; }   /* r-improve-1130 P3: was 13em (7.5em in the chat column, 9.5em on a phone); the tag still ends at the line's edge */
+.tbl:not(.tbl-rows) .idc b { max-width: 13em; }   /* in a table's columns a longer tag would only push the table wider */
+.idc-self { font-size: .9em; font-weight: 400; color: var(--dim); white-space: nowrap; }   /* 「本卡」, see cardref.js inCard */
 .idc small { font-size: .82em; opacity: .62; }
 .idc small::before { content: "· "; }
 .hp-pop { position: fixed; z-index: 400; padding: 6px; border-radius: 14px; background: var(--solid); color: var(--ink); box-shadow: 0 0 0 1px var(--line2), var(--shadow); font-family: var(--f-sys); }
@@ -201,4 +203,4 @@ mark.an-hl { background: var(--accent-soft); color: inherit; border-radius: 2px;
 .ch-msgs .ch-more { display: block; margin: 8px auto 12px; padding: 6px 14px; border: 1px solid var(--line2); border-radius: 999px; background: none; color: var(--dim); font: inherit; font-size: var(--fs-12); cursor: pointer; }
 .ch-msgs .ch-more:active { opacity: .6; }
 
-.ref-nw { white-space: nowrap; } .ref-nw .idc { max-width: calc(100% - 1.1em); }   /* r-improve-1121 P4: a card chip and the 「）」「，」 right after it wrap together (md.js refs) */
+.ref-nw { white-space: nowrap; } .ref-nw .idc { max-width: calc(100% - 1.15em * var(--pu, 1)); }   /* r-improve-1121 P4: a card chip and the 「）」「，」 right after it wrap together (md.js refs) */
