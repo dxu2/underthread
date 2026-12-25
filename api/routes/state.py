@@ -530,7 +530,7 @@ def trim_state(st):
 
 
 def history(q):
-    """ri1105-P4 /api/history?k=chat&end=<index>&n=<count> | k=mail (letters a poll leaves out) | k=logs[&agent=<id>]"""
+    """ri1105-P4 /api/history?k=chat&end=<index>&n=<count> | k=mail (letters a poll leaves out) | k=logs[&agent=<id>][&end=<index>&n=<count>]"""
     st, k = S.read(), q.get("k", [""])[0]
     if k == "chat":
         chat = st.get("chat") or []
@@ -543,8 +543,14 @@ def history(q):
         cut = max(0, len(mail) - MAIL_KEEP)
         return {"k": "mail", "list": [m for m in mail[:cut] if not mail_unread(m)], "total": len(mail)}
     if k == "logs":
+        # r-improve-1220 P2: the newest n lines before index end (default: the newest 400), so 「加载更早」 reaches the oldest one.
+        # start = index of the first line sent; count = how many lines 日志 lists for this filter (全部 leaves out mail_read, as the page does)
         logs, ag = st.get("logs") or [], q.get("agent", [""])[0]
-        return {"k": "logs", "list": [l for l in logs if not ag or l.get("agent") == ag][-400:], "total": len(logs), "rev": st["meta"].get("rev")}
+        mine = [l for l in logs if not ag or l.get("agent") == ag]
+        end = min(len(mine), max(0, int(q.get("end", [len(mine)])[0] or 0)))
+        start = max(0, end - max(1, min(int(q.get("n", ["400"])[0] or 400), 1000)))
+        return {"k": "logs", "list": mine[start:end], "start": start, "total": len(logs), "rev": st["meta"].get("rev"),
+                "count": len(mine) if ag else sum(1 for l in mine if l.get("text") != "mail_read")}
     if k == "report":   # r-improve-1203 P4: /api/history?k=report&id=<id>: one daily report in full
         r = next((x for x in st.get("reports") or [] if x.get("id") == q.get("id", [""])[0]), None)
         if not r:
