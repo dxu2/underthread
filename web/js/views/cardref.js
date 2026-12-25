@@ -74,10 +74,15 @@ function hpPick(i) {
   ta.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/* r-improve-1205 P3: text drawn inside a card's own detail (drawer.js) says 「本卡」 for that card's id, in grey; the same words in a chat, the mailbox or
+   another card keep the tag. SELF is only set while `draw` runs. */
+let SELF = null;
+function inCard(id, draw) { const was = SELF; SELF = id; try { return draw(); } finally { SELF = was; } }
 function wireCardRef() {
   md.ref = id => {
     if (!ST) return null; const it = idcMap().get(id); if (!it) return null;
     const a = it.owner && agent(it.owner), st = it.archived ? (UI.lang === "en" ? "archived" : "已归档") : rowLabel(it);
+    if (id === SELF) return `<span class="idc-self" title="${esc(id + " · " + (it.title || "") + " · " + st)}">${UI.lang === "en" ? "this card" : "本卡"}</span>`;
     return `<span class="idc st-${esc(it.archived ? "archived" : grpOf(it))}" data-idc="${esc(id)}" role="link" tabindex="0" title="${esc(id + " · " + (it.title || "") + " · " + st)}">${a ? `<i class="idc-av" style="background-image:url('${avatarUrl(a)}')"></i>` : ""}<b>${esc(it.title || id)}</b><small>${esc(st)}</small></span>`;
   };
   document.addEventListener("click", e => {   // capture: a chip can sit inside rows / bubbles that have their own click handlers
@@ -104,4 +109,4 @@ function wireCardRef() {
   if (window.visualViewport) visualViewport.addEventListener("resize", () => hpPlace());
 }
 
-export { idcMap, idcGo, linkGo, HP, HP_TA, hpEl, hpClose, hpScan, hpDraw, hpPlace, hpPick, wireCardRef };
+export { inCard, idcMap, idcGo, linkGo, HP, HP_TA, hpEl, hpClose, hpScan, hpDraw, hpPlace, hpPick, wireCardRef };

@@ -42,6 +42,11 @@
   outline: 1px dashed color-mix(in srgb, var(--ink) 26%, transparent); outline-offset: -4px; }
 #officebox .hv3 .hv3-tag b { font-size: var(--fs-20); line-height: 1.15; color: var(--ink); }
 #officebox .hv3 .hv3-tag span { max-width: 100%; font-family: var(--f-cjk); font-size: var(--fs-11); color: var(--dim); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#officebox .hv-st { font-size: inherit; font-weight: 400; opacity: .82; }   /* r-improve-1214 P2: 「· 另 14 常驻」 after 待办 */
+@media (max-width: 380px) { #officebox .hv-st { font-size: .9em; } }
+/* 320 px in English cut 「To do +4 on…」 (and 390 px with two-digit numbers): the second part goes to its own line, whole, when it does not fit */
+#officebox .hv3 .hv3-tag[data-hd-f="todo"] span { white-space: normal; }
+#officebox .hv3 .hv3-tag .hv-st { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 #officebox .hv3 .hv3-tag.z b, #officebox .hv3 .hv3-tag.z span { opacity: .45; }
 #officebox .hv3 .hv3-tag.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); outline: 1.5px solid var(--accent); outline-offset: -3px; }
 #officebox .hv3 .hv3-tag.on b, #officebox .hv3 .hv3-tag.on span { color: var(--ink); opacity: 1; }

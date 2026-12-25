@@ -29,10 +29,14 @@ html[data-texture^="knit"] :is(.nt-lc, .nt-ec) { outline: var(--kn-sw, 1.5px) da
 .nt-rt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .nt-rt b { flex: 1; min-width: 0; font: 600 var(--fs-14)/1.35 var(--f-sys); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-rt time { flex: none; font: var(--fs-11)/1 var(--f-sys); color: var(--dim); }
-.nt-rf { font: var(--fs-13)/1.4 var(--f-sys); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-r2 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.nt-n { flex: none; font: var(--fs-11)/1 var(--f-sys); color: var(--dim); font-variant-numeric: tabular-nums; }
+.nt-hit { color: var(--ink); background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; }
+.nt-rf { flex: 1; min-width: 0; font: var(--fs-13)/1.4 var(--f-sys); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-empty { margin: 18px 8px; color: var(--dim); font: var(--fs-13)/1.6 var(--f-sys); text-align: center; }
 
 /* editor column */
+.nt-pg:not(.no-notes) .nt-none { visibility: hidden; }   /* only when there is no note at all; else one is on its way (r-improve-1205 P4) */
 .nt-none { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; color: var(--dim); font: var(--fs-14)/1.6 var(--f-sys); text-align: center; }
 .nt-none p { margin: 0; }
 .nt-none-b { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px 0 12px; border-radius: 18px; color: var(--ink); background: var(--chip);
@@ -96,7 +100,7 @@ html[data-texture^="knit"] :is(.nt-lc, .nt-ec) { outline: var(--kn-sw, 1.5px) da
 .ne .nl[data-k="code"] { font: var(--fs-13)/1.7 var(--f-mono, ui-monospace, Menlo, monospace); color: var(--dim); }
 :is(.ne, .nt-q):focus-visible { outline: none !important; animation: none; }   /* paper, not a form: the global focus ring drew a box round the page (the search pill shows focus by its border) */
 .nt-doc { display: none; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: none;
-  --lb-ink: var(--ink); --lb-dim: var(--dim); --lb-line: var(--line); --lb-frame: var(--bg2);
+  --lb-ink: var(--ink); --lb-dim: var(--dim); --lb-line: var(--line); --lb-frame: var(--bg2); --mdc-bg: var(--bg);
   --lb-chip: color-mix(in srgb, var(--ink) 5%, transparent); --lb-chip-h: color-mix(in srgb, var(--ink) 10%, transparent); }
 .nt-pg[data-mode="cmt"] .nt-w { display: none; }
 .nt-pg[data-mode="cmt"] .nt-doc { display: block; }
@@ -107,6 +111,8 @@ html[data-texture^="knit"] :is(.nt-lc, .nt-ec) { outline: var(--kn-sw, 1.5px) da
 .nt-docin h1 { font-size: var(--fs-24); }
 .nt-docin h1::after { content: none; }
 .nt-docin table { display: block; overflow-x: auto; }
+.nt-docin ul { list-style-type: disc; }   /* Safari draws its own marker, on every level */
+.nt-docin ul > li::marker { content: "•  "; font-size: 1em; color: var(--dim); }   /* r-improve-1208 P5: the same dot as while you write */
 
 @media (prefers-reduced-motion: reduce) {
   .nt-pg.has-cur .nt-ed { animation: none; }
@@ -130,10 +136,14 @@ html[data-texture^="knit"] :is(.nt-lc, .nt-ec) { outline: var(--kn-sw, 1.5px) da
   html[data-texture^="knit"] .nt-r.on, html[data-texture^="leather"] .nt-r.on { box-shadow: none; }
   .nt-top { position: sticky; top: 0; z-index: 5; padding: 4px 0 6px; background: var(--bg); }   /* stays put while the page scrolls under the keyboard */
   .nt-menu { right: 0; }
-  .nt-back { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; color: var(--ink); background: var(--chip);
-    box-shadow: inset 0 0 0 1px var(--line2); transition: background-color .16s var(--ease), transform .12s var(--ease); }
+  /* r-improve-1210 P3: the same button as the list page's 「‹」 (.m-subh-b), and 44px to the finger for all three */
+  .nt-back { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; color: var(--ink); background: var(--gl);
+    border: 1px solid var(--glb); box-shadow: var(--gsh); transition: background-color .16s var(--ease), transform .12s var(--ease); }
+  .nt-tb { position: relative; }
+  .nt-back::before, .nt-tb::before { content: ""; position: absolute; inset: -6px -5px; }
+  .nt-back::before { inset: -3px; }
   .nt-w { overflow: visible; }
   .ne { min-height: calc(100dvh - 260px); padding: 6px 4px 45vh; font-size: var(--fs-16); }   /* 16px: iOS zooms into smaller text fields; the bottom room lets the last line scroll above the keyboard */
-  .nt-doc { overflow: visible; }
+  .nt-doc { overflow: visible; --mdc-top: 50px; }   /* the comment bar stays under this page's own ‹ … 完成 row */
   .nt-docin { padding: 2px 4px 120px; }
 }

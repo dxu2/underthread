@@ -8,6 +8,7 @@ import { renderBar, setTab } from "./nav.js";
 import { composers } from "./composer.js";
 import { closeSearch } from "./search.js";
 import { $, HOME, LS, en, mq, mv } from "../mobile.js";
+import { decorated, sepStamp } from "../views/chat.js";
 const BACK = '<svg viewBox="0 0 24 24"><path d="M15 4 L7 12 L15 20"/></svg>';
 const CLEAR = '<svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18"/></svg>';
 const SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16 L20 20"/></svg>';
@@ -182,7 +183,7 @@ function convList() {
   if (box._html !== hk) { box.innerHTML = html; box._html = hk; }
   const a = App.agent(App.UI.chat), others = all.filter(x => x.a.id !== App.UI.chat).reduce((n, x) => n + x.n, 0);
   $(".cl-back .n", r).textContent = others ? (others > 99 ? "99+" : others) : "";
-  $(".cl-back .who", r).innerHTML = `${App.av(a, "sm")}<span class="wt"><span class="nm">${esc(App.aname(a))}${App.qBadge ? App.qBadge(a.id) : ""}</span><span class="ti">${esc(App.atitle(a))}${a.status === "working" ? ` · <i class="st">${App.t("working")}<span class="m-dots"><i></i><i></i><i></i></span></i>` : ""}</span></span>`;
+  $(".cl-back .who", r).innerHTML = `${App.av(a, "sm")}<span class="wt"><span class="nm"><span class="nm-t">${esc(App.aname(a))}</span>${App.qBadge ? App.qBadge(a.id) : ""}</span><span class="ti">${esc(App.atitle(a))}${a.status === "working" ? ` · <i class="st">${App.t("working")}<span class="m-dots"><i></i><i></i><i></i></span></i>` : ""}</span></span>`;
   decorateThread();
 }
 
@@ -230,12 +231,12 @@ function stick(m, on) {
 function decorateThread() {
   const box = $("#right .ch-msgs"); if (!box || document.body.dataset.cv !== "thread") return;
   const msgs = [...box.querySelectorAll(".msg[data-t]")];
-  if (!msgs.length || box.querySelector(".m-tsep")) return syncTyping(box);   // renderChat rebuilds the box, so a stamp means "already done"
+  if (!msgs.length || decorated(box)) return syncTyping(box);   // renderChat rebuilds the box, so a stamp means "already done"
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;   // renderChat just pinned it; the stamps add height
   let prev = null, pw = null;
   msgs.forEach(m => {
     const t = m.dataset.t, w = m.classList.contains("me") ? "\u0001me" : (m.dataset.who || "");
-    if (!prev || new Date(t) - new Date(prev) > 5 * 60e3) m.insertAdjacentHTML("beforebegin", `<div class="m-tsep">${sepTime(t)}</div>`);
+    if (!prev || new Date(t) - new Date(prev) > 5 * 60e3) { const st = sepTime(t); if (!sepStamp(m, st)) m.insertAdjacentHTML("beforebegin", `<div class="m-tsep">${st}</div>`); }   /* r-improve-1211 P4 */
     const pe = m.previousElementSibling; m.classList.toggle("m-cont", !!pe && pe.classList.contains("msg") && w === pw);   // P3: same speaker again, no stamp between = one avatar for the run
     prev = t; pw = w;
     /* t-m-chat-avatar-row: avatar + name row above the bubble (agents: their .mh; me: .m-hd, on the right). chatPatch keeps nodes, so only add it once.

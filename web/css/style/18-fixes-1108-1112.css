@@ -84,15 +84,13 @@ html[data-texture^="leather"] #wtoasts .wt { --dim: color-mix(in srgb, var(--lt-
 #drawer .dw-acts { flex-wrap: wrap; row-gap: 8px; }
 #drawer .dw-acts .ab { max-width: 100%; }
 #drawer .dw-acts .ab.ok { flex: 2 0 auto; }   /* content basis: it wraps to its own row rather than shrinking past its label */
-/* R3-08: the folded 目录 pill steps aside (app.js tocSync .away) once the draft has scrolled above the view, instead of sitting on the thread */
-.dw-toc { transition: opacity .2s var(--ease), transform .2s var(--ease); }
-.dw-toc.away:not(.open) { opacity: 0; transform: translateY(-6px); }
-.dw-toc.away:not(.open), .dw-toc.away:not(.open) .toc-box { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .dw-toc { transition: none; } }
 /* R3-10: the round ↑ / ↓ buttons sat 10px into the text column; desk keeps a 44px right gutter for them (the wrap moves with it, so the buttons stay put) */
 @media (min-width: 761px) {
   #drawer .dw-scroll { padding-right: 44px; }
   #drawer .cs-jump .wrap { right: -40px; }
+  /* r-improve-1209 P2: the text fades where it scrolls under the edge (util.js fadeEdges sets how much), like the chat column */
+  .fade-e { --fm: linear-gradient(transparent, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), transparent); -webkit-mask-image: var(--fm); mask-image: var(--fm); }
+  .nt-doc.fade-e:has(.mdc-bar.has-nav) { --ft: 0px !important; }   /* the comment bar stays at that edge */
 }
 /* R3-06: 今日日程 + used one 216px row (date 「11/12/2」, time 「12:3」, an 8px title box). Now three short rows: what, then the date, then time | 添加 */
 .cal-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
@@ -208,3 +206,20 @@ html[data-texture^="knit"] #wtoasts .wt::after { content: ""; position: absolute
 html[data-theme] #pagebody .qc-grid .card .meta:has(.ug-t) { opacity: 1; }
 .qc-grid .card .meta:has(.ug-t) > span:not(:has(.ug-t)) { opacity: .7; }
 @media (max-width: 360px) { .rv-meta, .dc-h { flex-wrap: wrap; row-gap: 4px; } }
+/* r-improve-1215 P4 + 1220 P2: 设置 › 日志 by day: the day's name stays on top while its lines scroll, times are hour and minute, the card's name is a button */
+.log-i { grid-template-columns: 48px 26px minmax(0, 90px) minmax(0, 1fr); }
+.lg-day { position: relative; }
+.lg-d { position: sticky; top: -18px; z-index: 5; display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; padding: 12px 4px 8px; font-size: var(--fs-13); font-weight: 400; color: var(--ink2); background: var(--lg-bg, var(--bg)); border-bottom: 1px solid var(--line2); }
+.lg-day + .lg-day .lg-d { margin-top: 18px; }
+.lg-d b { font-weight: 600; color: var(--ink); }
+.lg-d small { font-size: var(--fs-12); color: var(--dim); }
+.log-i .it { font: inherit; font-size: var(--fs-13); text-align: start; color: color-mix(in srgb, var(--accent) 60%, var(--ink)); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.log-i .it:hover { text-decoration-color: currentColor; }
+.log-i .it.gone { color: var(--dim); cursor: default; text-decoration: none; }
+.lg-more { justify-content: center; }
+.lg-more[aria-busy="true"] { opacity: .7; }
+.lg-end { margin: 22px 0 8px; text-align: center; font-size: var(--fs-12); color: var(--dim); }
+@container pb (max-width: 560px) { .log-i { grid-template-columns: auto 22px minmax(0, 1fr); } }
+/* 设置 › 文档 on desk: the list (200 files on some boards) scrolls on its own, so the text you open is beside it, not far above */
+@media (max-width: 760px) { .lg-d { top: -6px; } }
+@media (min-width: 761px) { .docs { scroll-margin-top: 16px; } .docs .dl { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 170px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-right: 1px solid var(--line); } .docs .dl::after { display: none; } .docs .dl .g:first-child { margin-top: 0; } }

@@ -12,6 +12,7 @@ def set_agent(st, agent_id, auto=False, **fields):
     a = st["agents"].setdefault(agent_id, {"id": agent_id, "status": "idle"})
     was = a.get("status")
     tool = fields.pop("tool", None)
+    said = fields.get("activity") is not None and fields["activity"] != a.get("activity")
     for k, v in fields.items():
         if v is not None:
             a[k] = v
@@ -37,6 +38,8 @@ def set_agent(st, agent_id, auto=False, **fields):
     for h in SET_AGENT_HOOKS:
         h(st, agent_id, a, auto, tool)
     a["last_seen"] = now()
+    if said:
+        a["activity_at"] = a["last_seen"]   # r-improve-1218 P3: when this line was written; last_seen moves with every heartbeat
     return a
 
 

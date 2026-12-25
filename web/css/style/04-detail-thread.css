@@ -90,7 +90,7 @@
 .cm-to:has(button) { padding-right: 3px; }
 .cm-to .av.sm, .cm-to .av.sm.working { width: 18px; height: 18px; border: 0; box-shadow: none; animation: none; }
 .cm-to .av::before, .cm-to .av::after { content: none; }
-.cm-to b { font-weight: 600; color: var(--ink); }
+.cm-to b { font-weight: 600; color: var(--ink); } .cm-own { flex: none; white-space: pre; margin-left: -5px; }   /* r-improve-1208 P1: 「@名字 · 负责人」 in the chip, no 「默认：负责人」 beside it */
 .cm-to button { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; color: var(--dim); margin-left: 1px; }
 .cm-to button:hover { color: var(--urgent); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .at-pop { position: absolute; left: 30px; bottom: calc(100% - 6px); min-width: 240px; background: var(--solid); border: 1px solid var(--line2); box-shadow: var(--shadow); padding: 4px 0; z-index: 6; }
@@ -101,7 +101,6 @@
 .cs-card .dlabel { flex: 0 1 auto; min-width: 0; font-size: var(--fs-12); color: var(--dim); max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-card .conf { margin: 2px 0 6px; }
 .cs-more[hidden] { display: none; }
-.dw-def[hidden] { display: none; }
 [data-theme="light"] .cs-jump button { box-shadow: 0 4px 12px rgba(70,50,20,.16); }
 
 /* manager asleep after hitting the plan limit: moonlit, not alarming */

@@ -6,13 +6,18 @@
 
   // t-imp29-p5: known card ids become chips. md.ref(id) (set by app.js) returns the chip HTML, or null for an id it does not know (left as text).
   // Only plain text is touched: never inside <a>…</a>, <code>, a tag, a path (work/t-x/…) or a file name (t-x.md); fenced code never reaches inline().
-  const ID_RE = /(^|[^\w\/.#?=-])([a-z][a-z0-9]*(?:-[a-z0-9]+)+)(?![\w\/-]|\.\w)([）」』》，。、；：！？),.;:!?]*)/g;
+  const ID_RE = /([a-z][a-z0-9]*(?:-[a-z0-9]+)+)(?![\w\/-]|\.\w)([）」』》，。、；：！？),.;:!?]*)/g;
   /* r-improve-1121 P4: closing punctuation right after a chip rides in one no-wrap span with it, so 「）」「，」 never start the next line.
-     Display only: the stored text is untouched. */
+     Display only: the stored text is untouched.
+     r-improve-1130 P2: the character before an id is looked at, not matched: the 「、」 of 「a-b、c-d」 went with the first chip, so every second id of a list
+     stayed plain text. --pu: how many marks ride along (the chip leaves room for them, .ref-nw). */
+  const NOT_ID = /[\w\/.#?=-]/;
   function refs(s) {
     if (!md.ref || !/[a-z]-[a-z0-9]/.test(s)) return s;
     return s.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>|<[^>]+>)/).map((part, i) => i % 2 ? part :
-      part.replace(ID_RE, (m, pre, id, pu) => { const h = md.ref(id); return !h ? m : pu ? `${pre}<span class="ref-nw">${h}${pu}</span>` : pre + h; })).join("");
+      part.replace(ID_RE, (m, id, pu, at) => { if (at && NOT_ID.test(part[at - 1])) return m;
+        const h = md.ref(id), n = pu.length + (at && /[（「『《【]/.test(part[at - 1]) ? 1 : 0); return !h ? m : n ? `<span class="ref-nw"${n > 1 ? ` style="--pu:${n}"` : ""}>${h}${pu}</span>` : h; })
+        .replace(/([（「『《【])(<span class="ref-nw"[^>]*>)/g, "$2$1")).join("");   // an opening bracket stays with its chip too
   }
 
   function inline(s) {

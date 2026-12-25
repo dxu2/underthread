@@ -2,6 +2,7 @@
 does not bump the state revision or wake every open page's long poll.
 
 GET  /api/notes?q=...          {notes: [{id, title, first, mtime, t, size}]}   newest change first; q filters on title + body
+                               and adds {hit, n}: the matching line, how many matches
 GET  /api/note?id=<id>         {id, title, body, text, mtime, t, path}
 POST /api/notes {op: "save", id?, title, body, base?}   create (no id) or overwrite; base = the mtime the page last saw
                 {op: "delete", id}                       move to local/notes/.trash/

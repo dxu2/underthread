@@ -50,6 +50,12 @@ module.exports = {
     const order = await p.evaluate(() => [...document.querySelectorAll("#drawer .cs [data-ti]")].map(e => (/后 (\d+) 号/.exec(e.innerText) || [])[1]).filter(Boolean).join());
     c.check("tapping on, every entry is there in order", !(await btn()).length && order === Array.from({ length: 75 }, (_, i) => i + 1).join(), await btn());
 
+    /* times are whole seconds; a fast machine writes many replies in the draft's own second, and they stood above the draft (CI, 12-24) */
+    const tie = await p.evaluate(i => { const it = App.ST.items.find(k => k.id === i), th = it.thread, keep = [th.map(e => e.t), it.draft_at], s = th.findIndex(e => /submitted for review/.test(e.text));
+      th.forEach(e => { e.t = th[s].t; }); it.draft_at = th[s].t; App.closeItem(); App.openItem(i);
+      const num = k => +(document.querySelector(`#drawer [data-dw-older="${k}"]`)?.textContent.match(/\d+/) || [0])[0], r = { slim: !!it.slim, above: num("a"), sub: s, gap: num("gap") }; th.forEach((e, k) => { e.t = keep[0][k]; }); it.draft_at = keep[1]; return r; }, id);
+    c.check("replies of the same second as the draft stay under it", !tie.slim && tie.above === tie.sub && tie.gap === 35, tie);
+
     /* 2-5, 7, 8 */
     await open(id2); await c.sleep(2500); await open(id2); await mark();   /* read once, so that no unread marks change under it */
     c.su("set-agent", "artist", "--status", "idle", "--activity", `又一件 ${tag}`); await c.until(() => p.evaluate(t => (App.ST.agents.artist.activity || "").includes("又一件 " + t), tag), 9000); await c.sleep(600);

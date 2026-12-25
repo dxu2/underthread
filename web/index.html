@@ -22,12 +22,15 @@
      t-visual-ink: 墨刊 skin, set before first paint. t-theme-trim: always on (rt.skin="classic" and #skin=classic are ignored, the switches are gone); t-theme-trim2: rt.inkLight is ignored too (neutral paper, its switch is gone). -->
 <script>(function(){var d=document.documentElement;d.dataset.skin="ink";var g=false;try{g=JSON.parse(localStorage.getItem("rt.stage"))===true;}catch(e){}var h=/[#&]stage=(1|0)/.exec(location.hash);if(h)g=h[1]==="1";if(g)d.dataset.stage="1";try{if(JSON.parse(localStorage.getItem("rt.powerSave"))===false)d.dataset.power="off";}catch(e){}var x=null;try{var Ls=localStorage;if(Ls.getItem("rt.texture")===null&&Ls.getItem("rt.themeMode")===null&&Ls.getItem("rt.theme")===null)Ls.setItem("rt.texture",JSON.stringify("leather1"));x=JSON.parse(Ls.getItem("rt.texture"));}catch(e){}var xh=/[#&]texture=(\w+)/.exec(location.hash);if(xh)x=xh[1];if(x==="knit2")x="knit1";if(x==="leather2")x="leather1";if(typeof x==="string"&&/^[a-z0-9]{1,16}$/.test(x)&&x!=="off")d.dataset.texture=x;})();</script>
 <!-- t-settings-tab / t-theme-auto: theme mode before first paint. rt.themeMode auto|manual; a device with no saved theme starts on auto.
-     Auto: system dark -> dark (夜), light -> white (昼); neither answered -> 07:00-19:00 white. Writes rt.theme so app.js picks it up. -->
+     Auto: system dark -> dark (夜), light -> white (昼); neither answered -> 07:00-19:00 white. Writes rt.theme so app.js picks it up.
+     r-improve-1219 P5: manual (and a #theme= link) sets the saved theme here too. It used to stay "dark" until app.js ran, so a page on 昼 was dark for that
+     long (over half a second on a slow link) and could download the dark backdrop pictures (about 620 KB). -->
 <script>(function(){var d=document.documentElement,L=localStorage,m=null,t=null;try{m=JSON.parse(L.getItem("rt.themeMode"));}catch(e){}
 try{if(m!=="auto"&&m!=="manual"){m=L.getItem("rt.theme")?"manual":"auto";L.setItem("rt.themeMode",JSON.stringify(m));}}catch(e){m="manual";}
-if(m!=="auto"||/[#&]theme=/.test(location.hash))return;var q=function(s){return matchMedia("(prefers-color-scheme: "+s+")").matches;},h=new Date().getHours();
-t=q("dark")?"dark":q("light")?"white":(h>=7&&h<19?"white":"dark");try{L.setItem("rt.theme",JSON.stringify(t));}catch(e){}d.dataset.theme=t;
-var c=document.querySelector('meta[name="theme-color"]');if(c)c.content=t==="white"?"#ffffff":"#040404";})();</script>
+var x=/[#&]theme=(\w+)/.exec(location.hash);if(m!=="auto"||x){try{t=x?x[1]:JSON.parse(L.getItem("rt.theme"));}catch(e){}if(t!=="dark"&&t!=="white"&&t!=="light")return;}
+else{var q=function(s){return matchMedia("(prefers-color-scheme: "+s+")").matches;},h=new Date().getHours();
+t=q("dark")?"dark":q("light")?"white":(h>=7&&h<19?"white":"dark");try{L.setItem("rt.theme",JSON.stringify(t));}catch(e){}}d.dataset.theme=t;
+var c=document.querySelector('meta[name="theme-color"]');if(c)c.content=t==="white"?"#ffffff":t==="light"?"#f4f3f0":"#040404";})();</script>
 <!-- t-theme-ut: 配色 before first paint. rt.ut = "ut" (default in the open-source build) | "ink"; ut sets data-ut (dark-warm / light-warm by the theme) and pauses the stage (rt.stage is kept). mobile.js ui13 keeps it in step. -->
 <script>(function(){var d=document.documentElement,L=localStorage,u=null,t=d.dataset.theme,h;try{u=JSON.parse(L.getItem("rt.ut"));}catch(e){}if(u==="ink")return;
 try{var r=JSON.parse(L.getItem("rt.theme"));if(r)t=r;}catch(e){}h=/[#&]theme=(\w+)/.exec(location.hash);if(h)t=h[1];var w=t==="white"||t==="light";

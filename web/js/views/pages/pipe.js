@@ -3,7 +3,7 @@
 // the code used to run, so listeners register in the same order as before.
 
 // ===== t-imp-p3: 制作线 (production line), READ-ONLY. Main/side content items grouped by production stage + this week's publish slots.
-// Stage = tag "pipe:<key>" when present, else guessed from the owner's role (marked "推断" on the card). No new state fields, no server change.
+// Stage = tag "pipe:<key>" when present, else guessed from the owner's role (one line above the board counts these). No new state fields, no server change.
 // Moving a card never writes state: dropping it on another column sends the manager a chat message asking to retag it (the manager applies it).
 import { PLAT, dayKey, t } from "../../core/i18n.js";
 import { ST, UI, busy } from "../../core/store.js";
@@ -52,12 +52,12 @@ function pipeWeek(content) {
   return { html: `<div class="pl-week">${cells}</div>`, used };
 }
 /* r-improve-1120 P5: <wbr> after each 「/」 so a narrow column breaks 「dxu2/underthread」 at the slash, not mid-word */
-function pipeCard(it, guess) {
+function pipeCard(it) {
   const en = UI.lang === "en", ws = workersOf(it.id), plats = (it.platforms || []).map(p => PLAT[p] || p).join(" · ");
   const flag = busy(it) ? "" : it.stage === "review" ? (en ? `${esc(it.draft_label || "draft")} · your review` : `${esc(it.draft_label || "新稿")} 待你看`) : awaitsUser(it) ? (en ? "needs your call" : "待你拍板") : it.stage === "waiting" ? (en ? "waiting" : "等别人") : "";
   return `<div class="mini pl-card${ws.length ? " wk-on" : ""}" draggable="true" data-pdrag="${esc(it.id)}" data-item="${esc(it.id)}"${wkAttr(ws)}>${wkFx(ws)}<div class="t">${esc(it.title).replace(/\//g, "/<wbr>")}</div>${wkTag(ws)}
     ${flag ? `<span class="pl-flag${it.stage === "review" || awaitsUser(it) ? " you" : ""}">${flag}</span>` : ""}
-    <div class="m">${av(agent(it.owner), "sm", it.id)}<span>${t(it.category)}</span>${plats ? `<span>${esc(plats)}</span>` : ""}${guess ? `<span class="pl-guess" title="${en ? "No pipe:<stage> tag; guessed from the owner" : "没有 pipe:阶段 标签，按负责人推断"}">${en ? "guessed" : "推断"}</span>` : ""}</div></div>`;
+    <div class="m">${av(agent(it.owner), "sm", it.id)}<span>${t(it.category)}</span>${plats ? `<span>${esc(plats)}</span>` : ""}</div></div>`;
 }
 
 export { PIPE, PIPE_ALIAS, pipesOf, byOwner, contentRoles, pipeWho, pipeTag, isContent, pipeOf, pipeName, weekDays, platOf, pipeWeek, pipeCard };

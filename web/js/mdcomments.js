@@ -5,7 +5,9 @@
    matches), the quote is searched and, when it occurs more than once, the 40 characters before / after pick the right place. A quote
    that is no longer in the text goes to the 「原文已改」 list at the top.
    Wide box (>= 980 px, desktop): cards in a right-hand margin, level with their block (pushed down when they would overlap).
-   Narrow box (phone, small window): cards under their block (a table row's cards under the table).
+   Narrow box (phone, small window): cards under their block; a table row's cards in a row of their own right under it, as wide as what you
+   see of the table (r-improve-1205 P1).
+   The bar's 「第一条 · 0:15 那行」 ↑ ↓ go from open comment to open comment (r-improve-1205 P2); the bar stays at the top while there are any.
    Every re-render starts from the untouched md HTML (C.base), so marks never pile up; it is skipped while you are typing. */
 (() => {
   "use strict";
@@ -35,7 +37,7 @@
     unmount();
     const path = pathOf(it && it.url); if (!path || !box) return;
     const sc = box.closest(".lb-doc") || box.parentElement;
-    C = { box, sc, path, base: box.innerHTML, data: null, sig: null, timer: 0, ro: null, draft: null, reply: null, open: new Set(), sel: null, wide: null };
+    C = { box, sc, path, base: box.innerHTML, data: null, sig: null, timer: 0, ro: null, draft: null, reply: null, open: new Set(), sel: null, wide: null, jumps: [], nav: null };
     box.classList.add("mdc");
     box.addEventListener("click", onClick);
     box.addEventListener("mouseover", onOver);
@@ -170,9 +172,28 @@
   }
   const draftCard = d => `<div class="mdc-card mdc-new mdc-ui"><div class="mdc-q">「${esc(short(d.quote, 90))}」</div>${form("send", L("写评论…", "Write a comment…"))}</div>`;
 
+  /* what scrolls: the viewer's / the desk note's own box, or the page (a note on a phone) */
+  function scroller() {
+    for (let e = C.sc; e && e !== document.body; e = e.parentElement) if (/(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1) return e;
+    return C.sc;
+  }
+  /* cards come and go between the lines now, so a re-render (a reply arriving, a card folding) keeps the line you are reading where it is */
+  const ownBlocks = () => [...C.box.querySelectorAll(BLK)].filter(b => !b.closest(".mdc-ui"));
+  function holdPlace() {
+    const S = scroller(), y = S.scrollTop, x = [...C.box.querySelectorAll("table")].map(t => t.scrollLeft);
+    let i = -1, was = 0;
+    if (y > 0) { const t0 = S.getBoundingClientRect().top + 60, B = ownBlocks(); i = B.findIndex(b => b.getBoundingClientRect().bottom > t0); if (i >= 0) was = B[i].getBoundingClientRect().top; }
+    return () => {
+      C.box.querySelectorAll("table").forEach((t, k) => { if (x[k]) t.scrollLeft = x[k]; });
+      S.scrollTop = y;
+      const b = i >= 0 && ownBlocks()[i], d = b ? b.getBoundingClientRect().top - was : 0;
+      if (Math.abs(d) >= 1) S.scrollTop += d;
+    };
+  }
+
   function render() {
     if (!C) return;
-    const { box, sc } = C, top = sc.scrollTop, act = document.activeElement, actCid = act && act.closest && act.closest(".mdc-card") ? (act.closest(".mdc-card").dataset.cid || "new") : null;
+    const { box } = C, back = holdPlace(), act = document.activeElement, actCid = act && act.closest && act.closest(".mdc-card") ? (act.closest(".mdc-card").dataset.cid || "new") : null;
     box.innerHTML = C.base;
     C.wide = isWide(); box.classList.toggle("mdc-wide", C.wide);
     index();
@@ -189,13 +210,20 @@
     // document order: a draft on a block with no comments yet was added to the Map last, and the rail stacked it under every
     // existing card ("the second round's composer lands after the first round's last comment", t-notes)
     const ordered = [...groups].sort(([a], [b]) => a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    C.jumps = placed.filter(p => !p.c.resolved).map(p => ({ id: p.c.id, at: whereOf(p) }));   // in document order (sorted above)
     // top bar + 「原文已改」
-    const open = list.filter(c => !c.resolved).length, res = list.length - open;
-    const bar = document.createElement("div"); bar.className = "mdc-bar mdc-ui";
-    bar.innerHTML = `<span class="mdc-sum">💬 ${list.length ? L(`${open} 条评论`, `${open} open`) + (res ? ` · ${L(`已解决 ${res}`, `${res} resolved`)}` : "") : L("还没有评论", "No comments yet")}</span>` +
-      `<span class="mdc-hint">${touchQ.matches ? L("选中文字，或点一下段落再点 💬", "Select text, or tap a paragraph then 💬") : L("选中文字，或点段落右侧的 💬", "Select text, or use the 💬 beside a paragraph")}</span>` +
-      (lost.length ? `<div class="mdc-lost"><div class="mdc-lh">${L(`原文已改 · ${lost.length} 条找不到原句`, `Text changed · ${lost.length} comment${lost.length > 1 ? "s" : ""} lost their passage`)}</div>${lost.map(c => card(c, null, { quote: true, lost: true })).join("")}</div>` : "");
-    box.prepend(bar);
+    const open = list.filter(c => !c.resolved).length, res = list.length - open, hint = !list.length || !C.jumps.length || !touchQ.matches;
+    const bar = document.createElement("div"); bar.className = "mdc-bar mdc-ui" + (C.jumps.length ? " has-nav" : "") + (list.length ? "" : " is-empty");
+    const resT = res ? L(`已解决 ${res}`, `${res} resolved`) : "", how = `<span class="mdc-hint">${touchQ.matches ? L("选中文字，或点一下段落再点 💬", "Select text, or tap a paragraph then 💬") : L("选中文字，或点段落右侧的 💬", "Select text, or use the 💬 beside a paragraph")}</span>`;
+    if (!list.length) bar.innerHTML = `<span class="mdc-hint">${touchQ.matches ? L("💬 选中文字，或点段落再点 💬，就能评论", "💬 Select text, or tap a paragraph, to comment") : L("💬 选中文字，或点段落右侧的 💬，就能评论", "💬 Select text, or use the 💬 beside a paragraph, to comment")}</span>`;   // r-improve-1210 P4: one quiet line
+    else bar.innerHTML = `<span class="mdc-sum">💬 ${L(`${open} 条评论`, `${open} open`)}${resT && `<span class="mdc-res"> · ${resT}</span>`}</span>` + (C.jumps.length ? navHTML() : "") + (hint ? how : "");
+    const top = [bar];
+    if (!hint) { const h = document.createElement("div"); h.className = "mdc-how mdc-ui"; h.innerHTML = (resT && `${resT} · `) + how; top.push(h); }   // a phone: on its own line, it scrolls away while the bar stays
+    if (lost.length) {
+      const l = document.createElement("div"); l.className = "mdc-lost mdc-ui";
+      l.innerHTML = `<div class="mdc-lh">${L(`原文已改 · ${lost.length} 条找不到原句`, `Text changed · ${lost.length} comment${lost.length > 1 ? "s" : ""} lost their passage`)}</div>${lost.map(c => card(c, null, { quote: true, lost: true })).join("")}`; top.push(l);
+    }
+    box.prepend(...top);
     if (C.wide) {
       const rail = document.createElement("div"); rail.className = "mdc-rail mdc-ui";
       for (const [b, cards] of ordered) { const g = document.createElement("div"); g.className = "mdc-grp"; g.innerHTML = cards.join(""); g._b = b; rail.appendChild(g); }
@@ -203,11 +231,14 @@
     } else {
       const hosts = new Map();
       for (const [b, cards] of ordered) {
-        const tr = b.tagName === "TR", h = tr ? (b.closest(".tbl") || b.closest("table")) : b;
+        const h = b.closest("tr") || b;
         let u = hosts.get(h);
         if (!u) {
           u = document.createElement("div"); u.className = "mdc-under mdc-ui"; hosts.set(h, u);
-          if (h.tagName === "LI") { const sub = h.querySelector(":scope > ul, :scope > ol"); if (sub) h.insertBefore(u, sub); else h.appendChild(u); }
+          if (h.tagName === "TR") {   // our own row: .mdc-ui keeps it out of the text index, so no anchor moves
+            const row = document.createElement("tr"), td = row.insertCell(); row.className = "mdc-row mdc-ui"; td.colSpan = Math.max(1, h.cells.length);
+            td.appendChild(u); h.after(row);
+          } else if (h.tagName === "LI") { const sub = h.querySelector(":scope > ul, :scope > ol"); if (sub) h.insertBefore(u, sub); else h.appendChild(u); }
           else h.after(u);
         }
         u.insertAdjacentHTML("beforeend", cards.join(""));
@@ -220,19 +251,82 @@
     fab.addEventListener("mousedown", e => e.preventDefault());   // keep the selection
     box.append(bb, fab);
     index();   // marks split text nodes: map the selection side to the nodes now in the page (same flat text)
-    sc.scrollTop = top;
+    holdNav();
     layout();
+    back();
     // focus back where you were typing (a draft or reply form survives a re-render)
     const ta = C.draft ? box.querySelector(".mdc-new textarea") : C.reply ? box.querySelector(`.mdc-card[data-cid="${CSS.escape(C.reply)}"] textarea`) : null;
     if (ta && (actCid || C.focusNext)) { C.focusNext = false; try { ta.focus({ preventScroll: true }); } catch (_) { } ta.closest(".mdc-card").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
   }
 
+  // ---------- r-improve-1205 P2: from comment to comment. It only scrolls: nothing is marked, sent or stored. ----------
+  /* where a comment is, in a few words: the first cell of its table row (0:15), else the start of its quote */
+  function whereOf(p) {
+    const tr = p.b && p.b.closest("tr"), one = tr && tr.cells[0] ? tr.cells[0].textContent.trim() : "";
+    return one ? L(`${short(one, 10)} 那行`, `row ${short(one, 12)}`) : `「${short(p.c.quote, en() ? 14 : 8)}」`;
+  }
+  /* C.nav = { id, i }: the comment you are at and its place in the list; when it gets resolved, i is the one that took its place */
+  function navAt() {
+    const J = C.jumps, n = C.nav, k = n ? J.findIndex(j => j.id === n.id) : -1;
+    return { k, main: k >= 0 ? k : n ? Math.min(n.i, J.length - 1) : 0, prev: k >= 0 ? k - 1 : n ? Math.min(n.i, J.length) - 1 : -1, next: k >= 0 ? k + 1 : n ? n.i : 0 };
+  }
+  const stepText = k => `${k + 1} / ${C.jumps.length} · ${esc(C.jumps[k].at)}`, firstText = () => `↓ ${L("第一条", "First")} · ${esc(C.jumps[0].at)}`;
+  function navHTML() {
+    const J = C.jumps, a = navAt(), at = esc(J[a.main].at);
+    const txt = a.k >= 0 ? stepText(a.k) : J.length === 1 ? `↓ ${L("去看", "Go to")} · ${at}` : a.main === 0 ? firstText() : `↓ ${L(`第 ${a.main + 1} 条`, `No. ${a.main + 1}`)} · ${at}`;
+    const arrow = (k, to, ch, zh, e) => `<button type="button" class="mdc-ar" data-nomo data-mdc="${k}" aria-disabled="${to < 0 || to >= J.length}" aria-label="${L(zh, e)}" title="${L(zh, e)}">${ch}</button>`;
+    return `<span class="mdc-nav"><button type="button" class="mdc-jump" data-nomo data-mdc="jump">${txt}</button>${J.length > 1 ? arrow("prev", a.prev, "↑", "上一条评论", "Previous comment") + arrow("next", a.next, "↓", "下一条评论", "Next comment") : ""}</span>`;
+  }
+  function syncNav() {   // in place, so the button under your finger (and the focus) stays the same one
+    const nav = C.box.querySelector(":scope > .mdc-bar .mdc-nav"); if (!nav || !C.jumps.length) return;
+    const t = document.createElement("div"); t.innerHTML = navHTML();
+    const a = [...nav.children], b = [...t.firstElementChild.children];
+    a.forEach((x, i) => { if (x.innerHTML !== b[i].innerHTML) x.innerHTML = b[i].innerHTML; if (b[i].hasAttribute("aria-disabled")) x.setAttribute("aria-disabled", b[i].getAttribute("aria-disabled")); });
+  }
+  /* The label is as wide as its longest text, so ↑ ↓ stay under a still mouse while it changes. They used to slide: past half a button (14px)
+     the next click missed, and the mouse "entered" the bar, which put out the passage just lit. It can still shrink in a narrow bar. */
+  function holdNav() {
+    const b = C.box.querySelector(":scope > .mdc-bar .mdc-jump"); if (!b || C.jumps.length < 2) return;
+    const t = b.cloneNode(false); t.style.cssText = "position:absolute;visibility:hidden;width:max-content;height:auto"; t.removeAttribute("data-mdc");
+    t.innerHTML = [firstText(), ...C.jumps.map((_, k) => stepText(k))].map(x => `<span style="display:block">${x}</span>`).join("");
+    b.after(t); const w = t.offsetWidth; t.remove(); if (w) b.style.width = w + 1 + "px";
+  }
+  function navTo(id) { const i = C.jumps.findIndex(j => j.id === id); if (i >= 0) { C.nav = { id, i }; syncNav(); } }   // you tapped a mark or a card: go on from there
+  let flT = 0;
+  function go(i) {
+    const j = C.jumps[i]; if (!j) return;
+    navTo(j.id);
+    const mine = m => m.dataset.cids.split(" ").includes(j.id), m = [...C.box.querySelectorAll(".mdc-hl")].find(mine); if (!m) return;
+    const cd = C.box.querySelector(`.mdc-card[data-cid="${CSS.escape(j.id)}"]`), row = m.closest("tr"), tb = m.closest("table");
+    if (tb && tb.scrollWidth > tb.clientWidth + 1) {   // a wide table: bring the passage in from the side first
+      const a = tb.getBoundingClientRect(), b = m.getBoundingClientRect();
+      if (b.left < a.left + 8 || b.right > a.right - 8) tb.scrollLeft += b.left - a.left - Math.max(16, (a.width - b.width) / 2);
+    }
+    const S = scroller(), sr = S.getBoundingClientRect(), bar = C.box.querySelector(":scope > .mdc-bar"), tab = document.getElementById("tabbar"), tr = tab && !C.sc.closest("#lb") ? tab.getBoundingClientRect() : null;
+    const up = sr.top + (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + 18, down = Math.min(sr.bottom, innerHeight, tr && tr.height ? tr.top : 1e9) - 16;
+    const mt = m.getBoundingClientRect().top, rt = row ? row.getBoundingClientRect().top : mt, from = mt - rt < (down - up) / 2 ? rt : mt;   // the whole row, unless it is taller than half the view
+    let dy = from - up;
+    if (cd) { const c = cd.getBoundingClientRect(); if (c.bottom - dy > down) dy = Math.min(c.bottom - down, c.top - up); }   // and its card, from its top when it is taller than the view
+    const rm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    S.scrollTo({ top: S.scrollTop + dy, behavior: rm ? "auto" : "smooth" });
+    hot([j.id]);
+    clearTimeout(flT); C.box.querySelectorAll(".mdc-fl").forEach(x => x.classList.remove("mdc-fl")); void C.box.offsetWidth;
+    [cd, ...[...C.box.querySelectorAll(".mdc-hl")].filter(mine)].forEach(x => x && x.classList.add("mdc-fl"));
+    flT = setTimeout(() => document.querySelectorAll(".mdc-fl").forEach(x => x.classList.remove("mdc-fl")), 1700);
+  }
+
+  // narrow: the cards in a table are as wide as the part of the table you see (they stay put when it scrolls sideways)
+  function rowWidths() {
+    const us = [...C.box.querySelectorAll(".mdc-row .mdc-under")], w = us.map(u => (u.closest(".tbl") || u.closest("table")).clientWidth);
+    us.forEach((u, i) => { u.style.width = w[i] + "px"; });
+  }
   // margin cards level with their block; pushed down when they would overlap the one above
   function layout() {
-    if (!C || !C.wide) return;
+    if (!C) return;
+    if (!C.wide) { rowWidths(); return; }
     const rail = C.box.querySelector(":scope > .mdc-rail"); if (!rail) return;
-    const br = C.box.getBoundingClientRect(), gs = [...rail.children], GAP = 10;
-    const want = gs.map((g, i) => g._b && g._b.isConnected ? g._b.getBoundingClientRect().top - br.top : null), h = gs.map(g => g.offsetHeight), y = [];
+    const br = C.box.getBoundingClientRect(), gs = [...rail.children], GAP = 10, z = br.width / C.box.offsetWidth || 1;   // z: the viewer is still growing into place when this first runs (the cards sat up to 40px too high)
+    const want = gs.map((g, i) => g._b && g._b.isConnected ? (g._b.getBoundingClientRect().top - br.top) / z : null), h = gs.map(g => g.offsetHeight), y = [];
     let y0 = 0;
     gs.forEach((g, i) => { y[i] = Math.max(want[i] == null ? y0 : want[i], y0); y0 = y[i] + h[i] + GAP; });
     // the group you are typing in (a new comment or a reply) sits level with its passage; the cards above it move up to make room
@@ -248,6 +342,13 @@
   }
 
   // ---------- selection -> 💬 评论 ----------
+  /* the selected words without the comment cards that sit between the lines */
+  function ownText(r, text) {
+    const f = r.cloneContents(); if (!f.querySelector(".mdc-ui")) return text;
+    f.querySelectorAll(".mdc-ui").forEach(x => x.remove());
+    f.querySelectorAll("td, th, br, " + BLK).forEach(x => x.after(" "));
+    return f.textContent.replace(/\s+/g, " ");
+  }
   let selT = 0, hideT = 0;
   document.addEventListener("selectionchange", () => {
     if (!C) return;
@@ -264,7 +365,7 @@
     clearTimeout(hideT);
     const k = flatPos(r.startContainer, r.startOffset), e = flatPos(r.endContainer, r.endOffset);
     if (e <= k) return;
-    const quote = text.trim().slice(0, 600);
+    const quote = ownText(r, text).trim().slice(0, 600);
     C.sel = { quote, prefix: C.F.slice(Math.max(0, k - CTX), k), suffix: C.F.slice(e, e + CTX), block: false };
     const rects = r.getClientRects(), last = rects[rects.length - 1] || r.getBoundingClientRect(), br = C.box.getBoundingClientRect();
     fab.hidden = false;
@@ -318,13 +419,14 @@
     const btn = e.target.closest("[data-mdc]");
     if (!btn) {
       const hl = e.target.closest(".mdc-hl");
-      if (hl) { const id = hl.dataset.cids.split(" ")[0], cd = C.box.querySelector(`.mdc-card[data-cid="${CSS.escape(id)}"]`); hot(hl.dataset.cids.split(" ")); if (cd) cd.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
-      const cd = e.target.closest(".mdc-card[data-cid]"); if (cd) { hot([cd.dataset.cid]); return; }
+      if (hl) { const id = hl.dataset.cids.split(" ")[0]; navTo(id); const cd = C.box.querySelector(`.mdc-card[data-cid="${CSS.escape(id)}"]`); hot(hl.dataset.cids.split(" ")); if (cd) cd.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
+      const cd = e.target.closest(".mdc-card[data-cid]"); if (cd) { hot([cd.dataset.cid]); navTo(cd.dataset.cid); return; }
       if (touchQ.matches && !e.target.closest("a, .mdc-ui") && getSelection().isCollapsed) { const b = blockOf(e.target); if (b) showBB(b); }
       return;
     }
     e.preventDefault(); e.stopPropagation();
     const k = btn.dataset.mdc, cd = btn.closest(".mdc-card"), cid = cd && cd.dataset.cid;
+    if (k === "jump" || k === "prev" || k === "next") { if (btn.getAttribute("aria-disabled") !== "true") { const a = navAt(); go(k === "jump" ? a.main : a[k]); } return; }
     if (k === "sel") { if (C.sel) startDraft(C.sel); btn.hidden = true; return; }
     if (k === "block") { if (bbFor && bbFor.isConnected) draftFromBlock(bbFor); return; }
     if (k === "cancel") { if (cd && cd.classList.contains("mdc-new")) C.draft = null; else C.reply = null; render(); return; }

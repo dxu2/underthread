@@ -96,6 +96,19 @@ class ApprovedPlanBack(unittest.TestCase):   # r-improve-1118 P1
                 self.assertEqual(S.upsert_item(st, {"id": "p-5", "stage": "review", "draft": "plan v3"}, who="smith")["kind"], "plan")
 
 class Writes(unittest.TestCase):
+    def test_activity_at_moves_only_when_the_activity_line_changes(self):   # r-improve-1218 P3
+        with Core() as c:
+            S, old = c.stateutil, "2026-01-05T09:00:00+00:00"
+            with S.mutate() as st:
+                S.set_agent(st, "manager", status="working", activity="sorted the shopping list")
+                self.assertTrue(st["agents"]["manager"]["activity_at"])
+                st["agents"]["manager"]["activity_at"] = old
+                S.set_agent(st, "manager", status="working", activity="sorted the shopping list")   # a heartbeat with the same words
+                S.set_agent(st, "manager", status="idle")
+                self.assertEqual(st["agents"]["manager"]["activity_at"], old)
+                S.set_agent(st, "manager", activity="watered the plants")
+                self.assertNotEqual(st["agents"]["manager"]["activity_at"], old)
+
     def test_upsert_creates_then_updates_one_card_and_bumps_rev(self):
         with Core() as c:
             S = c.stateutil

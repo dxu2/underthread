@@ -3,6 +3,7 @@
 // header X-Underthread) and never comes back: every answer is status only. The dialog lives in #modal, so a poll that redraws the
 // settings page never wipes a half-typed password; the rows are drawn from FC.st, and switches flip in place before the answer.
 import { $ } from "../../core/util.js";
+import { when } from "../../core/i18n.js";
 import { ST, UI } from "../../core/store.js";
 import { api, closeModal, openModal, toast } from "../../core/ui.js";
 import { renderPage } from "./index.js";
@@ -35,7 +36,7 @@ function rel(s) {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return L("刚刚", "just now");
   if (m < 60) return L(`${m} 分钟前`, `${m} min ago`);
-  const h = Math.round(m / 60); return h < 24 ? L(`${h} 小时前`, `${h} h ago`) : L(`${Math.round(h / 24)} 天前`, `${Math.round(h / 24)} d ago`);
+  return m < 23.5 * 60 ? L(`${Math.round(m / 60)} 小时前`, `${Math.round(m / 60)} h ago`) : when(s);
 }
 const ICON = {
   gmail: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.8 7l8.2 6 8.2-6"/></svg>`,
@@ -50,7 +51,7 @@ function statusLine(s) {
     return `<span class="fc-st bad">● ${s.paused ? L("已暂停：", "Paused: ") : L("出错：", "Error: ")}${esc(why)}</span>`;
   }
   const bits = [`<span class="fc-st ${s.enabled ? "ok" : ""}">● ${s.enabled ? L("收集中", "Collecting") : L("已关", "Off")}</span>`, esc(s.account || "")];
-  if (s.last_ok) bits.push(L(`${rel(s.last_ok)}拉取`, `fetched ${rel(s.last_ok)}`));
+  if (s.last_ok) bits.push(L(`${rel(s.last_ok).replace(/\d$/, "$& ")}拉取`, `fetched ${rel(s.last_ok)}`));
   bits.push(L(`今天 ${s.today || 0} 封`, `${s.today || 0} today`));
   return bits.join(" · ");
 }

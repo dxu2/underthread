@@ -15,13 +15,13 @@
     zh: { busy: n => `<b>${n}</b> 在忙`, rest: `都在休息 · ${REPORT} 日报`, rev: n => `${n} 等你`, team: "团队",
       st: ["等你看", "进行中", "待办", "近 7 天交付"], wait: n => `${n} 件等你拍板`, oldest: d => `最久 ${d}`, split: (c, r) => `${c} 拍板 · ${r} 回复`,   /* r-improve-1121 P3: 28 = 13 cards + 15 new replies, so not 「等你拍板」 */
       m: n => `${n} 分钟`, hm: (h, m) => `${h} 时 ${m} 分`, h: n => `${n} 小时`, d: n => `${n} 天`,
-      working: "工作中", resting: "休息中", chat: "点一下，和 TA 聊聊", since: (c, d) => `${c} 起 · ${d}`, mgr: "在线 · 看着信箱", online: "在线", ago: d => `${d}前活动`,
+      working: "工作中", resting: "休息中", chat: "点一下，和 TA 聊聊", since: (c, d) => `${c} 起 · ${d}`, mgr: "在线 · 看着信箱", online: "在线", ago: d => `${d}前活动`, at: w => `${w} 活动`,
       aria: (nm, w, t, act) => `${nm}，${w}${t ? "：" + t : ""}。${act}`, tapOpen: "点按打开单子", tapChat: "点按打开私信", tapExp: "点按展开",
       open: "打开单子", dm: "私信", dmSub: "打开和 TA 的对话", cancel: "取消", done: "委托完成", sep: " · " },
     en: { busy: n => `<b>${n}</b> working`, rest: `All resting · report at ${REPORT}`, rev: n => `${n} on you`, team: "Team",
       st: ["On you", "Doing", "To do", "7-day shipped"], wait: n => `${n} waiting on you`, oldest: d => `oldest ${d}`, split: (c, r) => `${c} to decide · ${r} ${r === 1 ? "reply" : "replies"}`,
       m: n => `${n} min`, hm: (h, m) => `${h} h ${m} min`, h: n => `${n} h`, d: n => `${n} d`,
-      working: "Working", resting: "Resting", chat: "Tap to chat", since: (c, d) => `since ${c} · ${d}`, mgr: "Online · watching the inbox", online: "Online", ago: d => `active ${d} ago`,
+      working: "Working", resting: "Resting", chat: "Tap to chat", since: (c, d) => `since ${c} · ${d}`, mgr: "Online · watching the inbox", online: "Online", ago: d => `active ${d} ago`, at: w => `active ${w}`,
       aria: (nm, w, t, act) => `${nm}, ${w.toLowerCase()}${t ? ": " + t : ""}. ${act}`, tapOpen: "Tap to open the item", tapChat: "Tap to open the chat", tapExp: "Tap to expand",
       open: "Open item", dm: "Message", dmSub: "Open your chat", cancel: "Cancel", done: "Mission done", sep: " · " } };
   const lang = () => (A().UI.lang === "en" ? "en" : "zh"), L = () => COPY[lang()];
@@ -54,6 +54,8 @@
   const setH = (el, v) => { if (el && el.innerHTML !== v) el.innerHTML = v; };
   const setA = (el, n, v) => { if (v == null) { if (el.hasAttribute(n)) el.removeAttribute(n); } else if (el.getAttribute(n) !== String(v)) el.setAttribute(n, v); };
 
+  const standL = n => A().UI.lang === "en" ? ` +${n} ongoing` : ` · 另 ${n} 常驻`;   /* r-improve-1214 P2: resting standing cards are not in the 待办 number */
+
   // ---------- build ----------
   function panel(a, i) {
     const nm = A().aname(a);
@@ -67,7 +69,7 @@
   }
   function build(ob, d) {
     const as = ordered(d.agents); S.act = null; S.prev = {}; ob.dataset.lang = lang();
-    const stats = ["review", "doing", "todo", "week"].map((k, i) => [k, L().st[i]]).map(([k, l], i) => `<div class="hd-stat" role="button" tabindex="0" data-hd-f="${k}" style="--i:${i}"><b data-k="${k}">0</b><i class="hd-rdot"></i><span>${l}</span>${k === "review" ? '<small class="hd-old"></small>' : ""}</div>`).join("");   /* ri1107-P5: 「最久 N」 lives under 待你拍板 (the red 「N 件等你拍板」 bar is gone) */
+    const stats = ["review", "doing", "todo", "week"].map((k, i) => [k, L().st[i]]).map(([k, l], i) => `<div class="hd-stat" role="button" tabindex="0" data-hd-f="${k}" style="--i:${i}"><b data-k="${k}">0</b><i class="hd-rdot"></i><span>${l}${k === "todo" ? ` <small class="hv-st"></small>` : ""}</span>${k === "review" ? '<small class="hd-old"></small>' : ""}</div>`).join("");   /* ri1107-P5: 「最久 N」 lives under 待你拍板 (the red 「N 件等你拍板」 bar is gone) */
     ob.innerHTML = `<div class="hd hd-enter">
       <div class="hd-h"><span class="hd-sum"></span><button type="button" class="hd-srch" data-msearch aria-label="${A().UI.lang === "en" ? "Search" : "搜索"}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16 L20.5 20.5"/></svg></button></div>
       <div class="hd-tool"></div>
@@ -154,7 +156,7 @@
       setH($(".rl", el), `<span class="rl-t">${esc(A().atitle(a))}</span>` + (A().qBadge ? A().qBadge(a.id) : ""));   // t-agent-queue-mobile: 「排队 N」 on the title line (the name line is full)
       const st = $(".hd-st", el); setH(st, w ? "<i></i>" + L().working : a.id === "manager" && a.status === "working" ? L().online : L().resting); st.classList.toggle("idle", !w);
       setT($(".dp-t span", el), it ? (A().sansName ? A().sansName(it.title, A().aname(a)) : it.title) : (w ? a.activity || "" : L().chat)); $(".dp-t", el).classList.toggle("chat", !it);
-      setT($(".dp-m em", el), w ? (sn ? L().since(clock(sn), dur(mins(sn))) : (a.activity || L().working)) : (a.id === "manager" ? L().mgr : a.last_seen ? L().ago(durShort(mins(a.last_seen))) : L().resting));
+      setT($(".dp-m em", el), w ? (sn ? L().since(clock(sn), dur(mins(sn))) : (a.activity || L().working)) : (a.id === "manager" ? L().mgr : a.last_seen ? (mins(a.last_seen) < 1410 ? L().ago(durShort(mins(a.last_seen))) : L().at(A().when(a.last_seen))) : L().resting));
       const bar = $(".dp-bar", el); bar.classList.toggle("off", !(w && sn)); setA($("u", bar), "style", `--p:${w && sn ? Math.min(1, mins(sn) / 60).toFixed(3) : 0}`);
     });
     if (events) as.forEach(a => {   // transitions are inferred from the previous poll
@@ -174,6 +176,7 @@
     apply(ob, d, true);
     if (first) as.forEach(a => { S.prev[a.id] = { w: isW(a), item: a.item }; });
     const old = $(".hd-old", root); if (old) { setT(old, c.review ? oldest(c) : ""); old.classList.toggle("hot", !!c.review && !c.nr && !!c.oldest && mins(new Date(c.oldest).toISOString()) > 12 * 60 && !(A().quietNight && A().quietNight())); }   /* ri1107-P5 */
+    const hs = $(".hv-st", root); if (hs) setT(hs, c.standing ? standL(c.standing) : "");
     root.querySelectorAll(".hd-stat").forEach(s => {
       const k = s.dataset.hdF, b = $("b", s), v = String(c[k]);
       s.classList.toggle("on", hf === k); s.classList.toggle("alert", k === "review" && c.review > 0);
@@ -238,7 +241,7 @@
     ob.addEventListener("contextmenu", e => { if (ob.dataset.hv === "a2" && e.target.closest("[data-lp]")) e.preventDefault(); });
   }
   function a2Build(ob) {
-    const tg = ["doing", "todo", "week"].map((k, i) => `<div class="hd-stat hv3-tag" role="button" tabindex="0" data-hd-f="${k}" style="--i:${i + 1}"><b data-k="${k}">0</b><span>${L2().tags[i]}</span></div>`).join("");
+    const tg = ["doing", "todo", "week"].map((k, i) => `<div class="hd-stat hv3-tag" role="button" tabindex="0" data-hd-f="${k}" style="--i:${i + 1}"><b data-k="${k}">0</b><span>${L2().tags[i]}${k === "todo" ? ` <small class="hv-st"></small>` : ""}</span></div>`).join("");
     ob.dataset.lang = lang(); ob.dataset.hv = "a2";
     ob.innerHTML = `<div class="hd hd-a2 hv3"><button type="button" class="hd-srch a2-srch" data-msearch aria-label="${lang() === "en" ? "Search" : "搜索"}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16 L20.5 20.5"/></svg></button><div class="a2-rows"></div><div class="a2-rest" hidden><div class="a2-rest-t">${L2().rest}</div></div>
       <button type="button" class="a2-stack" aria-expanded="false"><span class="a2-faces"></span><span class="a2-sn"></span></button>
@@ -322,6 +325,7 @@
     if (pc) { const hot = !!c.review && !c.nr && !!c.oldest && mins(new Date(c.oldest).toISOString()) > 12 * 60 && !(A().quietNight && A().quietNight());
       setH(pc, !c.review ? "" : c.nr ? `<span>${esc(L2().decide(c.cards || 0))}</span><span>${esc(L2().replies(c.nr))}</span>` : c.oldest ? `<small class="hd-old${hot ? " hot" : ""}">${esc(oldest(c))}</small>` : ""); }
     const hf = A().UI.hf || "review";
+    const hs = $(".hv-st", root); if (hs) setT(hs, c.standing ? standL(c.standing) : "");
     root.querySelectorAll(".hd-stat").forEach(s => { const k = s.dataset.hdF; s.classList.toggle("on", hf === k); s.classList.toggle("alert", k === "review" && c.review > 0); s.classList.toggle("z", !c[k]); A().roll($("b", s), String(c[k]), "hd." + k); });
   }
   document.addEventListener("click", e => {

@@ -5,7 +5,7 @@
 // construction (raw = marker + text) and the browser does the typing, IME (pinyin) and autocorrect itself; the DOM is only touched
 // when a line's kind changes (you typed `- ` at the start of a line) or for Enter / Backspace at a line start / paste / undo,
 // which are done on the line model. Inline markdown (**bold**, links) stays as typed. No dependency.
-// API: const ed = noteEditor(el, { onChange, ph }); ed.set(title, body); ed.title(); ed.body(); ed.focusEnd(); ed.checklist(); ed.caretInView()
+// API: const ed = noteEditor(el, { onChange, ph }); ed.set(title, body); ed.title(); ed.body(); ed.focusTitle(); ed.checklist(); ed.caretInView()
 
 const BLOCK = /^(DIV|P|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE|SECTION|ARTICLE|TABLE|TR)$/;
 
@@ -61,7 +61,7 @@ const canonical = d => d.nodeType === 1 && d.tagName === "DIV" && d.classList.co
 
 function noteEditor(ed, opt = {}) {
   const ph = opt.ph || "";
-  let composing = false, hist = [], hi = -1, lastT = 0, lastStr = null;
+  let composing = false, down = false, hist = [], hi = -1, lastT = 0, lastStr = null;
   ed.classList.add("ne");
   ed.contentEditable = "plaintext-only";
   if (ed.contentEditable !== "plaintext-only") ed.contentEditable = "true";
@@ -224,16 +224,16 @@ function noteEditor(ed, opt = {}) {
 
   // ---------- keep the caret above the on-screen keyboard (iOS does not shrink the layout viewport) ----------
   function caretInView() {
-    if (document.activeElement !== ed) return;
+    if (document.activeElement !== ed || down) return;   // not while the mouse is selecting: the text would run away under it
     const s = getSelection(); if (!s || !s.rangeCount) return;
     const r = s.getRangeAt(0).cloneRange(); r.collapse(false);
     let rc = r.getClientRects()[0];
     if (!rc || (!rc.height && !rc.top)) { const n = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement; const d = n && n.closest(".nl"); if (d) rc = d.getBoundingClientRect(); }
     if (!rc) return;
     const vv = window.visualViewport, top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : innerHeight;
-    const pad = 28, tb = (opt.topInset && opt.topInset()) || 0;
+    const pad = 28, tb = (opt.topInset && opt.topInset()) || 0, bb = (opt.botInset && opt.botInset()) || 0;
     let dy = 0;
-    if (rc.bottom > bottom - pad) dy = rc.bottom - (bottom - pad);
+    if (rc.bottom > bottom - bb - pad) dy = rc.bottom - (bottom - bb - pad);
     else if (rc.top < top + tb + 8) dy = rc.top - (top + tb + 8);
     if (!dy) return;
     let sc = ed.parentElement;
@@ -270,6 +270,9 @@ function noteEditor(ed, opt = {}) {
   /* the checklist circle: a tap / click in the line's marker area ticks it without moving the caret or opening the keyboard */
   const boxOf = (x, y) => { const el = document.elementFromPoint(x, y), d = el && el.closest && el.closest(".nl"); if (!d || !ed.contains(d) || !/^(todo|done)$/.test(d.dataset.k)) return null; const r = d.getBoundingClientRect(), pl = parseFloat(getComputedStyle(d).paddingLeft) || 0; return x - r.left < pl ? d : null; };
   let tBox = null;
+  ed.addEventListener("mousedown", e => { down = e.button === 0; });
+  addEventListener("mouseup", () => { if (down) { down = false; if (getSelection().isCollapsed) civSoon(); } }, true);
+  addEventListener("blur", () => { down = false; });
   ed.addEventListener("mousedown", e => { if (boxOf(e.clientX, e.clientY)) e.preventDefault(); });
   ed.addEventListener("click", e => { const d = boxOf(e.clientX, e.clientY); if (d) { e.preventDefault(); toggleBox(d); } });
   ed.addEventListener("touchstart", e => { const t = e.touches[0]; tBox = t && e.touches.length === 1 ? { d: boxOf(t.clientX, t.clientY), x: t.clientX, y: t.clientY } : null; }, { passive: true });
@@ -289,7 +292,14 @@ function noteEditor(ed, opt = {}) {
     },
     title() { return raws()[0]; },
     body() { return raws().slice(1).join("\n"); },
-    focusEnd() { try { ed.focus({ preventScroll: true }); } catch (_) { } const n = ed.children.length - 1; if (n >= 0) setSel({ a: { li: n, off: ed.children[n].textContent.length } }); },
+    focusAt(sel) { try { ed.focus({ preventScroll: true }); } catch (_) { } setSel(sel); },
+    focusTitle() { this.focusAt({ a: { li: 0, off: raws()[0].length } }); },
+    /* the caret, if it is in the part you see (coming back to one far away would scroll the page to it) */
+    caretSeen() {
+      const s = getSel(); if (!s) return null;
+      const d = ed.children[s.a.li], w = ed.parentElement.getBoundingClientRect(); if (!d) return null;
+      const r = d.getBoundingClientRect(); return r.bottom > w.top && r.top < w.bottom ? s : null;
+    },
     focusStart() { try { ed.focus({ preventScroll: true }); } catch (_) { } setSel({ a: { li: 0, off: 0 } }); },
     checklist, caretInView, sync,
   };

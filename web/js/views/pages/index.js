@@ -4,23 +4,24 @@
 
 
 import { $, LS } from "../../core/util.js";
-import { CATS, PLAT, STAGES, ago, dayKey, grpLabel, rowLabel, rtTag, srvT, stageLabel, t, when, whenH, whoName } from "../../core/i18n.js";
-import { ST, UI, byAct, byCreated, grpOf, idleDoing, idleL, items, logsFor, mailAll, onYouCard } from "../../core/store.js";
+import { CATS, PLAT, STAGES, ago, agoH, dayKey, dayOff, grpLabel, hm, rowLabel, rtTag, srvT, stageLabel, t, titleEn, when, whenH, whoName } from "../../core/i18n.js";
+import { ST, UI, byAct, byCreated, grpOf, archIx, idleDoing, idleL, items, laneOf, logsFor, logsInfo, logsOlder, mailAll, onYouCard } from "../../core/store.js";
 import { aduty, agent, agents, aname, atitle, av, hasArt, ringOnce } from "../../core/av.js";
 import { UE_ART, api, toast, utEmpty } from "../../core/ui.js";
 import { hashPage, route } from "../../core/router.js";
 import { autoFold, setChat } from "../chat.js";
 import { openItem, snzLine } from "../drawer.js";
-import { renderHeader, ruCard } from "../header.js";
+import { idcGo, idcMap } from "../cardref.js";
+import { mgrState, renderHeader, ruCard } from "../header.js";
 import { renderLeft } from "../left.js";
-import { homeCounts, logRows, logText, mailFiltered, mailGroups, mailPv, mailRep, mailRow, mbGroups, mbRow, newReplies, nrBlock, nrRead, rdaStart, rdaTake, renderMailbox, wkFrom } from "../mail.js";
-import { MOBQ, card, lsSet, pageHead } from "./common.js";
+import { homeCounts, nrMail, logRows, logText, mailFiltered, mailGroups, mailPv, mailRep, mailRow, mbEmpty, mbGroups, mbRow, newReplies, nrBlock, nrRead, rdaStart, rdaTake, renderMailbox, sansName, wkFrom } from "../mail.js";
+import { MOBQ, card, lsGet, lsSet, pageHead } from "./common.js";
 import { lookBtns } from "../rolelook.js";
 import { catPage, doneOpen, questsPage } from "./quests.js";
 import { RV, askGroups, askGuard, decHead, decRow, decisions, grpHTML, nowBlock, reviewCard, reviewRow, todayBlock } from "./review.js";
 import { ongoingPage, schedPage } from "./schedule.js";
 import { renderNotes, wireNotes } from "./notes.js";
-import { hooks, liveItem, wkAttr, wkFx, wkTag, workersOf } from "../../app.js";
+import { hooks, liveItem, mgrOnline, wkAttr, wkFx, wkTag, workersOf } from "../../app.js";
 /* r-improve-1203 P4: a poll carries the text of the last few daily reports; an older one is fetched when you open it and kept until the page reloads */
 const REPF = {};
 function repFull(id) {
@@ -30,6 +31,61 @@ function repFull(id) {
       .then(() => { if (UI.page === "reports") renderPage(); }); }
   if (f.err) { delete REPF[id]; return `<div class="empty" role="status">${en ? "This report did not load. Tap its title twice to try again." : "这份日报没加载出来。点两下标题再试一次。"}</div>`; }
   return `<div class="empty" aria-busy="true">${en ? "Loading…" : "载入中…"}</div>`;
+}
+/* r-improve-1214 P2: resting standing cards (laneOf "standing") fold into one row under 待办: one click opens it, the choice is kept per place in this browser
+   (rt.standOpen.<at>). A standing card with an unread reply for the user stays in view under the closed row; one that waits on the user is in 等你拍板 anyway. */
+const standOpen = at => lsGet("rt.standOpen." + at, false) === true;
+function standFold(g, at, row) {
+  if (!g.length) return "";
+  const en = UI.lang === "en", open = standOpen(at), show = open ? g : g.filter(i => nrMail(i.id).length), l = en ? `Ongoing · ${g.length}` : `常驻 · ${g.length} 张`;
+  return `<button type="button" class="df-row st-fold" data-standfold="${esc(at)}" aria-expanded="${open}" title="${en ? "Ongoing cards between runs, not counted in To do" : "两次活动之间歇着的常驻卡，不算在待办里"}"><span>${l}</span><i aria-hidden="true">▸</i></button>${show.map(row).join("")}`;
+}
+/* r-improve-1215 P2: 设置 › 文档. Group names in words; a file that shares its name with others in the same layer shows the shortest folder part that tells
+   them apart (verify/SKILL.md); files of your own layer (local/) carry a tag. Paths are always from the dashboard's folder, never the disk's. */
+const DOC_G = { core: ["核心说明", "Core"], roles: ["角色说明 · 通用", "Role notes · shared"], docs: ["使用文档", "Guides"], ".claude/agents": ["队友设定", "Teammate setup"], ".claude/skills": ["技能", "Skills"], "local/roles": ["角色说明 · 你的一层", "Role notes · your layer"] };
+const docOwn = p => p === "local" || p.startsWith("local/"), docTag = () => ` <small class="dcs-own">${UI.lang === "en" ? "your layer" : "你的一层"}</small>`;
+const docList = { y: 0, p: 0 };
+function docLabel(p) {
+  if (docLabel.of !== UI.docs) { docLabel.of = UI.docs; const L = docLabel.m = new Map(), n = new Map(), tail = (q, k) => (docOwn(q) ? "1 " : "0 ") + q.split("/").slice(-k).join("/");
+    for (const d of UI.docs || []) for (let k = 1, z = d.path.split("/").length; k <= z; k++) { const x = tail(d.path, k); n.set(x, (n.get(x) || 0) + 1); }
+    for (const d of UI.docs || []) { const z = d.path.split("/").length; let k = 1; while (k < z && n.get(tail(d.path, k)) > 1) k++; L.set(d.path, d.path.split("/").slice(-k).join("/")); } }
+  return docLabel.m.get(p) || p.split("/").pop();
+}
+/* r-improve-1215 P4 + 1220 P2: 设置 › 日志. Lines are grouped by day under a sticky head, the newest LOG_N rows are drawn and 「加载更早」 adds LOG_N more
+   until the oldest line the server keeps. A line names its card instead of its id. */
+const LOG_N = 100, LG = { n: LOG_N, rows: [], hold: null, busy: false };
+/* 「常驻 · 」, 「定时：」 and the speaker's own name go; about 18 characters stay (a Latin letter is half a 汉字). Archived cards keep their name; a card that is
+   gone from both lists is said to be gone, with its id, and is not a link. */
+function logCard(id, name) {
+  const en = UI.lang === "en", it = idcMap().get(id); if (!it) return `<span class="it gone">${en ? "card no longer here" : "卡已不在"} · ${esc(id)}</span> `;
+  const full = en ? titleEn(it.title || "") : it.title || "", s = [...(sansName(full.replace(/^\s*(定时|Scheduled)\s*[·:：]\s*/, ""), name) || id)];
+  let w = 0, i = 0; while (i < s.length && (w += s[i] > "\u2e7f" ? 1 : .55) <= 18) i++;
+  return `<button type="button" class="it" data-item="${esc(id)}" title="${esc(`${full} · ${id}${it.archived ? (en ? " · archived" : " · 已归档") : ""}`)}">${esc(i < s.length ? s.slice(0, i).join("").trimEnd() + "…" : s.join(""))}</button> `;
+}
+function logDay(k) {
+  const [y, m, d] = k.split("-").map(Number), D = new Date(y, m - 1, d), en = UI.lang === "en", far = y !== new Date().getFullYear(), rel = k === dayOff(0) ? t("today_w") : k === dayOff(-1) ? t("yesterday") : "";
+  const day = en ? D.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(far ? { year: "numeric" } : {}) }) : `${far ? y + "年" : ""}${m}月${d}日 周${"日一二三四五六"[D.getDay()]}`;
+  return rel ? `${rel} · ${day}` : day;
+}
+/* a redraw (a new line, 加载更早) keeps the line you are reading where it is: note the first one in view and its place, put it back after the draw */
+const logY = el => { let y = -$("#page").scrollTop; for (let e = el; e && e.id !== "page"; e = e.offsetParent) y += e.offsetTop; return y; };   /* layout only: the rows may be sliding in (.enter) */
+function logHold() {
+  LG.hold = null; const pg = $("#page"); if (!pg || pg.scrollTop < 40 || !LG.rows.length) return;
+  const els = pg.querySelectorAll(".lg-l .log-i");
+  for (let i = 0; i < els.length && i < LG.rows.length; i++) { const y = logY(els[i]); if (y + els[i].offsetHeight > 40) { LG.hold = { i, y, rows: LG.rows }; return; } }
+}
+function logUnhold() {
+  const H = LG.hold; LG.hold = null; if (!H) return;
+  const els = document.querySelectorAll(".lg-l .log-i"), at = new Map(LG.rows.map((r, i) => [r.l, i]));
+  for (let i = H.i; i < H.rows.length; i++) { const j = at.get(H.rows[i].l); if (j == null || !els[j]) continue; if (i === H.i) $("#page").scrollTop += logY(els[j]) - H.y; return; }
+}
+async function logMore() {
+  if (LG.busy) return; LG.busy = true; const ag = UI.logAgent, want = LG.n + LOG_N; let ok = true; renderPage();
+  try { while (ag === UI.logAgent && logsInfo() && logsInfo().start && logRows(logsFor(ag).slice().reverse()).length < want) if (!await logsOlder()) { ok = false; break; } } catch (e) { ok = false; }
+  LG.busy = false; if (ag !== UI.logAgent) return;
+  if (ok) LG.n = want; else toast(UI.lang === "en" ? "Could not load earlier lines, try again" : "更早的没加载出来，再试一次", true);
+  if (UI.page !== "settings" || UI.setTab !== "logs") return;
+  renderPage(); const b = $("[data-logmore]"); if (b) b.focus({ preventScroll: true });
 }
 const HOME_N = 6;   /* r-improve-1216 P4: how many cards the phone home lists */
 const PAGES = {
@@ -46,7 +102,7 @@ const PAGES = {
     if (widgetHome()) return window.Widgets ? Widgets.html($("#pagebody"), rulesBlock()) : rulesBlock();   // t-home-widgets: null = keep the current DOM
     const phoneLike = MOBQ.matches;   /* t-home-style-trim: on a desktop the 首页 is always the widget home above, so below here is the phone home */
     const hf = phoneLike ? (UI.hf || "review") : "review", wkc = wkFrom();   /* ri1107-P3: same 7 calendar days as the count */   // hf: set by the phone home strip's stat row
-    const list = items().filter(i => i.id !== RV.pending && (hf === "week" ? (i.stage === "done" && i.closed && new Date(i.closed) > wkc) : hf === "review" ? onYouCard(i) : grpOf(i) === hf)).sort(UI.sort === "created" ? byCreated : byAct);
+    const list = items().filter(i => i.id !== RV.pending && (hf === "week" ? (i.stage === "done" && i.closed && new Date(i.closed) > wkc) : hf === "review" ? onYouCard(i) : laneOf(i) === hf)).sort(UI.sort === "created" ? byCreated : byAct);
     const dec = hf === "review" ? decisions() : [];   // t-imp-p1
     const decH = list.length + dec.length ? decHead(list, dec) : "", decR = dec.map(decRow).join(""), today = hf === "review" && !list.length ? todayBlock() : "";
     const bar = (hf === "review" ? nrBlock() : "") + `<div class="ph-bar"><button data-sort="activity" class="${UI.sort === "activity" ? "on" : ""}">${t("by_cat_act")}</button>
@@ -56,6 +112,8 @@ const PAGES = {
     /* t-ri1104-p5: phone (and app-style desktop) home with nothing to approve: one quiet line instead of the big empty block,
        and no sort row (nothing to sort), so 此刻 / 今天交付 move up into the first screen. The sort row comes back with the first card. */
     if (!list.length && phoneLike && hf === "review" && !dec.length) return pageHead("review", nrBlock()) + sz + `<div class="dc-none dc-ok ue" role="status">${UE_ART}<b class="ue-h">${UI.lang !== "en" ? "线头都收好了" : "All threads tied off"}</b><i aria-hidden="true">✓</i><span class="ue-t">${t("empty_ok")}</span></div>` + today;
+    const stand = hf === "todo" ? standFold(items().filter(i => laneOf(i) === "standing").sort(UI.sort === "created" ? byCreated : byAct), "home", i => reviewRow(i, false)) : "";   /* r-improve-1214 P2 */
+    if (!list.length && stand) return pageHead("review", bar) + sz + utEmpty(t("empty_review")) + stand;
     if (!list.length) return pageHead("review", bar) + sz + (dec.length ? decH + decR : hf === "review" ? utEmpty(t("empty_review"), "dc-none top") : utEmpty(t("empty_review"))) + today;
     const seen = UI.seen.review || "";
     const fresh = list.filter(i => (i.activity || "") > seen);
@@ -81,24 +139,44 @@ const PAGES = {
       const g = rest.filter(i => i.category === c); if (!g.length) continue;
       html += `<div class="grp-h"><b>${t(c)}</b> · ${g.length}</div>` + wrap(g.map(rowf).join(""));
     }
-    return html + (dec.length ? decH.replace('class="dc-h"', 'class="dc-h after"') + decR : "");
+    return html + stand + (dec.length ? decH.replace('class="dc-h"', 'class="dc-h after"') + decR : "");
   },
   board() {
     const cutoff = Date.now() - 7 * 864e5;
     const list = items().filter(i => i.stage !== "done" || new Date(i.closed || i.updated) > cutoff);
-    return pageHead("board") + `<div class="board">${STAGES.map(s => {
-      let g = list.filter(i => grpOf(i) === s).sort(byAct); const total = g.length;
+    const en = UI.lang === "en", lane = {}; for (const i of list) (lane[laneOf(i)] = lane[laneOf(i)] || []).push(i);
+    const mini = i => { const ws = workersOf(i.id); return `<div class="mini${ws.length ? " wk-on" : ""}" draggable="true" data-drag="${esc(i.id)}" data-item="${esc(i.id)}"${wkAttr(ws)}>${wkFx(ws)}<div class="t">${esc(i.title)}</div>${wkTag(ws)}<div class="m">${av(agent(i.owner), "sm", i.id)}${idleDoing(i) ? `<span class="tag">${rtTag(i) || idleL(i)}</span>` : ""}<span>${t(i.category)}</span><span>${when(i.activity)}</span></div></div>`; };
+    /* r-improve-1214 P5: 完成 says which days it covers. Cards closed in those days but already swept to the archive (3 quiet days) are not in this column, so it says how many. */
+    const day0 = dayKey(new Date(cutoff)), arc = archIx().filter(x => (x[3] || "") >= day0).length;
+    const arcL = arc ? `<div class="bd-arc">${en ? `${arc} more closed in these 7 days ${arc === 1 ? "is" : "are"} in the archive; ⌘K finds ${arc === 1 ? "it" : "them"}` : `这 7 天里另有 ${arc} 张已收进归档，⌘K 能搜到`}</div>` : "";
+    const none = s => s !== "done" ? (en ? "Nothing here now" : "现在没有") : arc ? "" : (en ? "Nothing closed in 7 days. Older cards are in the archive" : "近 7 天没有关单，更早的在归档里");
+    const cols = STAGES.map(s => {
+      let g = (lane[s] || []).sort(byAct); const total = g.length, st = s === "todo" ? (lane.standing || []).sort(byAct) : [], empty = !total && !st.length;
       const more = s === "done" && !UI.boardAll && !MOBQ.matches && total > 12 ? total - 12 : 0; if (more) g = g.slice(0, 12);   // t-web-audit 01: the done column shows the latest 12
-      return `<div class="col" data-drop="${s}"><div class="col-h"><span>${grpLabel(s)}</span><span>${total}</span></div>${g.map(i =>
-        { const ws = workersOf(i.id); return `<div class="mini${ws.length ? " wk-on" : ""}" draggable="true" data-drag="${esc(i.id)}" data-item="${esc(i.id)}"${wkAttr(ws)}>${wkFx(ws)}<div class="t">${esc(i.title)}</div>${wkTag(ws)}<div class="m">${av(agent(i.owner), "sm", i.id)}${idleDoing(i) ? `<span class="tag">${rtTag(i) || idleL(i)}</span>` : ""}<span>${t(i.category)}</span><span>${when(i.activity)}</span></div></div>`; }).join("")}${more ? `<button class="col-more" data-board-all>${UI.lang === "en" ? `${more} more · show all` : `还有 ${more} 张 · 展开`}</button>` : ""}</div>`;
-    }).join("")}</div>`;
+      return { empty, h: `<div class="col${empty ? " bd-none" : ""}" data-drop="${s}"><div class="col-h"><span>${grpLabel(s)}${s === "done" ? `<small> · ${en ? "7 days" : "近 7 天"}</small>` : ""}</span><span>${total}</span></div>${g.map(mini).join("")}${more ? `<button class="col-more" data-board-all>${en ? `${more} more · show all` : `还有 ${more} 张 · 展开`}</button>` : ""}${empty && none(s) ? `<p class="bd-e">${none(s)}</p>` : ""}${s === "done" ? arcL : ""}${standFold(st, "board", mini)}</div>` };
+    });
+    /* an empty column gives its width to the others (desk only, --bd-c is read above 760px); it still takes a dropped card. All empty = equal columns. */
+    return pageHead("board") + `<div class="board"${cols.every(c => c.empty) ? "" : ` style="--bd-c:${cols.map(c => c.empty ? "110px" : "minmax(118px,1fr)").join(" ")}"`}>${cols.map(c => c.h).join("")}</div>`;
   },
   logs() {
-    const ids = ["", ...agents().map(a => a.id), "me"];
-    const got = logsFor(UI.logAgent), list = (got || []).slice(-400).reverse();   /* ri1105-P4: logs come from /api/history while this tab is open */
-    return pageHead("logs") + `<div class="filters"><div class="seg" data-seg="logs">${ids.map(id => `<button class="seg-i ${UI.logAgent === id ? "on" : ""}" data-logf="${esc(id)}">${id ? esc(whoName(id)) : t("all")}</button>`).join("")}</div></div>` +
-      (list.length ? logRows(list).map(({ l, hb, n }) => hb ? `<div class="log-i hb"><span class="tm">${whenH(l.t)}</span>${av(agent(l.agent), "sm")}<span>${esc(whoName(l.agent))}</span><span>${UI.lang === "en" ? "Heartbeat" : "在线心跳"}${n > 1 ? ` × ${n}` : ""}</span></div>` : `<div class="log-i"><span class="tm">${whenH(l.t)}</span>${l.agent === "me" ? av("me", "sm") : av(agent(l.agent), "sm")}<span>${esc(whoName(l.agent))}</span>
-        <span>${l.item ? `<span class="it" data-item="${esc(l.item)}">${esc(l.item)}</span> ` : ""}${esc(logText(l.text))}</span></div>`).join("") : got ? `<div class="empty">${t("empty")}</div>` : `<div class="empty">${UI.lang === "en" ? "Loading…" : "载入中…"}</div>`);
+    const ids = ["", ...agents().map(a => a.id), "me"], en = UI.lang === "en";
+    if ($("#pagebody .lg-l")) logHold(); else { LG.n = LOG_N; LG.rows = []; LG.hold = null; }
+    const got = logsFor(UI.logAgent), list = (got || []).slice().reverse(), all = logRows(list), I = logsInfo(), older = !!(I && I.start);   /* ri1105-P4: logs come from /api/history while this tab is open */
+    if (LG.hold) { const end = LG.rows[LG.rows.length - 1].l, i = all.findIndex(r => r.l === end); if (i >= LG.n) LG.n = i + 1; }   /* new lines on top do not push out the ones you are reading */
+    const rows = LG.rows = all.slice(0, LG.n), line = l => UI.logAgent || l.text !== "mail_read";
+    const have = list.filter(line).length, left = rows.length ? Math.max(have, older && I.count || 0) - rows[rows.length - 1].at : 0;
+    /* lines per day, from every line held; the oldest day held may go on in what is not loaded, so it has no number until it is */
+    const by = {}; for (const r of all) { const k = dayKey(new Date(r.l.t)); by[k] = (by[k] || 0) + (r.n || 1); }
+    const part = older && all.length ? dayKey(new Date(all[all.length - 1].l.t)) : "";
+    let day = "", h = "";
+    for (const { l, hb, n } of rows) {
+      const k = dayKey(new Date(l.t)), nm = whoName(l.agent), who = `<span class="tm">${hm(l.t)}</span>${l.agent === "me" ? av("me", "sm") : av(agent(l.agent), "sm")}<span>${esc(nm)}</span>`;
+      if (k !== day) { h += `${day ? "</section>" : ""}<section class="lg-day"><h4 class="lg-d"><b>${logDay(k)}</b>${k === part ? "" : `<small>${en ? `${by[k]} line${by[k] === 1 ? "" : "s"}` : `${by[k]} 条`}</small>`}</h4>`; day = k; }
+      h += hb ? `<div class="log-i hb">${who}<span>${en ? "Heartbeat" : "在线心跳"}${n > 1 ? ` × ${n}` : ""}</span></div>` : `<div class="log-i">${who}<span>${l.item ? logCard(l.item, nm) : ""}${esc(logText(l.text))}</span></div>`;
+    }
+    const more = left > 0 ? `<button type="button" class="df-row lg-more" data-logmore${LG.busy ? ' aria-busy="true"' : ""}><span>${LG.busy ? (en ? "Loading…" : "载入中…") : en ? `Load earlier (${left} more)` : `加载更早（还有 ${left} 条）`}</span></button>` : LG.n > LOG_N ? `<p class="lg-end">${en ? "That is the oldest line kept" : "再往前没有了"}</p>` : "";
+    return pageHead("logs") + `<div class="filters"><div class="seg" data-seg="logs">${ids.map(id => `<button class="seg-i ${UI.logAgent === id ? "on" : ""}" data-logf="${esc(id)}">${id ? esc(whoName(id)) : t("all")}</button>`).join("")}</div></div><div class="lg-l">` +
+      (rows.length ? h + "</section>" + more : `<div class="empty">${got ? t("empty") : en ? "Loading…" : "载入中…"}</div>`) + "</div>";
   },
   reports() {
     const list = (ST.reports || []).slice().reverse();
@@ -121,20 +199,27 @@ const PAGES = {
   channels() {
     const its = items().filter(i => i.stage !== "done" || new Date(i.closed || i.updated) > Date.now() - 14 * 864e5);
     const col = (key, name, list) => `<div class="plat"><h3>${name}</h3><div class="sub">${list.length}</div>${list.sort(byAct).map(i =>
-      { const ws = workersOf(i.id); return `<div class="mini${ws.length ? " wk-on" : ""}" data-item="${esc(i.id)}"${wkAttr(ws)}>${wkFx(ws)}<div class="t">${esc(i.title)}</div>${wkTag(ws)}<div class="m"><span class="tag">${rowLabel(i)}</span>${av(agent(i.owner), "sm", i.id)}<span>${t(i.category)}</span></div></div>`; }).join("") || `<div class="dim">—</div>`}</div>`;
+      { const ws = workersOf(i.id); return `<div class="mini${ws.length ? " wk-on" : ""}" data-item="${esc(i.id)}"${wkAttr(ws)}>${wkFx(ws)}<div class="t">${esc(i.title)}</div>${wkTag(ws)}<div class="m"><span class="tag">${rowLabel(i)}</span>${av(agent(i.owner), "sm", i.id)}<span>${t(i.category)}</span></div></div>`; }).join("")}</div>`;
     const none = its.filter(i => !(i.platforms || []).length && ["main", "side"].includes(i.category));
-    return pageHead("channels") + `<div class="plats">${Object.entries(PLAT).map(([k, n]) => col(k, n, its.filter(i => (i.platforms || []).includes(k)))).join("")}</div>` +
+    /* r-improve-1214 P3: a platform with no card draws no box; the empty ones share one quiet line */
+    const ps = Object.entries(PLAT).map(([k, n]) => [k, n, its.filter(i => (i.platforms || []).includes(k))]), full = ps.filter(x => x[2].length), bare = ps.filter(x => !x[2].length).map(x => x[1]), en = UI.lang === "en";
+    return pageHead("channels") + (full.length ? `<div class="plats">${full.map(x => col(...x)).join("")}</div>` : "") +
+      (bare.length ? `<p class="pt-none">${en ? `${bare.join(", ")}: no card is tagged with ${bare.length > 1 ? "these platforms" : "this platform"} right now` : `${bare.join("、")}：现在没有标了${bare.length > 1 ? "这些" : "这个"}平台的卡`}</p>` : "") +
       (none.length ? `<div class="grp-h"><b>${t("ch_none")}</b> · ${none.length}</div>` + none.map(card).join("") : "");
   },
   docs() {
     if (!UI.docs) { fetch("/api/docs").then(r => r.json()).then(d => { UI.docs = d; renderPage(); }).catch(() => { });   /* cut off by a reload or no connection: the next render asks again */ return pageHead("docs"); }
+    docList.y = ($(".docs .dl") || {}).scrollTop || 0; docList.p = $(".docs") ? $("#page").scrollTop : 0;   /* the list scrolls on its own on desk; a redraw keeps its place, and the page's (WebKit goes to the top) */
     const groups = {}; for (const d of UI.docs) (groups[d.group] = groups[d.group] || []).push(d);
     /* t-phone-docs: phones stack the panes, so the text landed under the long list. .has-doc hides the list there (mobile.css) and
        .doc-back returns to it; on desk the back button is hidden and both panes stay. */
-    const en = UI.lang === "en", back = UI.doc ? `<button type="button" class="doc-back" data-doc-back><svg viewBox="0 0 12 20" width="8" height="14" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>${en ? "All docs" : "全部文档"}<span>${esc(UI.doc.split("/").pop())}</span></button>` : "";
-    return pageHead("docs") + `<div class="docs${UI.doc ? " has-doc" : ""}"><div class="dl">${Object.entries(groups).map(([g, ds]) => `<div class="g">${esc(g)}</div>` +
-      ds.map(d => `<button class="${(UI.doc || UI.docLast) === d.path ? "on" : ""}" data-doc="${esc(d.path)}" title="${esc(d.path)}">${esc(d.path.split("/").pop())}</button>`).join("")).join("")}</div>
-      <div class="md">${back}${UI.doc ? (UI.docText ? md(UI.docText) : `<div class="empty">${en ? "Loading…" : "加载中…"}</div>`) : `<div class="empty">${t("docs_pick")}</div>`}</div></div>`;
+    const en = UI.lang === "en", back = UI.doc ? `<button type="button" class="doc-back" data-doc-back><svg viewBox="0 0 12 20" width="8" height="14" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>${en ? "All docs" : "全部文档"}<span>${esc(docLabel(UI.doc))}</span></button>` : "";
+    const row = (g, d) => { const on = (UI.doc || UI.docLast) === d.path, own = docOwn(d.path) && !docOwn(g); return `<button class="${on ? "on" : ""}" data-doc="${esc(d.path)}" title="${esc(d.path)}" aria-label="${esc(d.path)}"${on ? ' aria-current="true"' : ""}>${esc(docLabel(d.path)).replace(/([\/_-])/g, "$1<wbr>")}${own ? docTag() : ""}</button>`; };
+    /* the full place of the open file, from the dashboard's own folder, and the other layer's copy if there is one */
+    const at = p => { const o = docOwn(p) ? p.slice(6) : "local/" + p, two = UI.docs.some(d => d.path === o);
+      return `<div class="dcs-at"><code>${esc(p).replace(/([\/_-])/g, "$1<wbr>")}</code>${docOwn(p) ? docTag() : ""}${two ? `<button type="button" data-doc="${esc(o)}">${docOwn(p) ? (en ? "See the shared copy" : "看通用的那份") : en ? "See your layer's copy" : "看你那一层的"}</button>` : ""}</div>`; };
+    return pageHead("docs") + `<div class="docs${UI.doc ? " has-doc" : ""}"><div class="dl">${Object.entries(groups).map(([g, ds]) => `<div class="g">${esc((DOC_G[g] || [g, g])[en ? 1 : 0])}</div>` + ds.map(d => row(g, d)).join("")).join("")}</div>
+      <div class="md">${back}${UI.doc ? at(UI.doc) + (UI.docText ? md(UI.docText) : `<div class="empty">${en ? "Loading…" : "加载中…"}</div>`) : `<div class="empty">${t("docs_pick")}</div>`}</div></div>`;
   },
   mail() {
     const f = UI.mailFilter, mob = MOBQ.matches;
@@ -144,10 +229,10 @@ const PAGES = {
     const head = mob   // t-mailbox-polish: phone = one row, filters + a small 全部已读 pill (masthead is hidden there)
       ? pageHead("mail") + `<div class="filters mb-row">${segs}<button class="btn-s mb-readall" data-mailall>${t("mark_all")}</button></div>`
       : pageHead("mail", `<div class="ph-bar"><button class="btn-s" data-mailall>${t("mark_all")}</button></div>`) + `<div class="filters">${segs}</div>`;
-    if (mob) return head + (list.length ? `<div class="act-list">${ringOnce(() => mailGroups(list).map(mailRow).join(""))}</div>` : utEmpty(t("empty_mail"), "empty calm"));
+    if (mob) return head + (list.length ? `<div class="act-list">${ringOnce(() => mailGroups(list).map(mailRow).join(""))}</div>` : mbEmpty(t("empty_mail"), "empty calm"));
     return head +
       /* r-improve-1121 P2: the desk page uses the drop-down's rows (name, kind tag, card name, two-line preview; one card + one person folded) */
-      (list.length ? `<div class="mb-page">${ringOnce(() => { const ix = new Map(items().map(i => [i.id, i])); return mbGroups(list).map((g, i) => mbRow(g, i, ix)).join(""); })}</div>` : utEmpty(t("empty")));
+      (list.length ? `<div class="mb-page">${ringOnce(() => { const ix = new Map(items().map(i => [i.id, i])); return mbGroups(list).map((g, i) => mbRow(g, i, ix)).join(""); })}</div>` : mbEmpty(t("empty")));
   },
 };
 // ===== t-roster-rail: the 团队 / Team page (was 设置 · 角色). Same cards; a lead line counts the team; 改名 / 换头像 per card (rolelook.js) =====
@@ -163,9 +248,9 @@ function rosterPage() {
       const adopted = ls.filter(l => l.agent === a.id && l.status === "adopted").length;
       const pend = ls.filter(l => l.agent === a.id && l.status === "pending");
       const cur = liveItem(a);   // t-now-closed: a closed card is not "current"
-      return `<div class="rc frame ${a.enabled === false ? "disabled" : ""}">${hasArt(a, "jpg") || !(ST.meta && ST.meta.art) ? `<img class="rc-art" src="/static/art/${esc(a.id)}.jpg?v=1" alt="" width="560" height="840" loading="lazy" decoding="async" onerror="this.remove()">` : ""}<div class="rc-h">${av(a, "lg")}<div><div class="nm">${esc(aname(a))}</div><div class="ti">${esc(atitle(a))} · <span class="mono">${esc(a.agent_name || (UI.lang === "en" ? "main session" : "主会话"))}</span></div></div></div>
+      return `<div class="rc frame ${a.enabled === false ? "disabled" : ""}">${hasArt(a, "jpg") || !(ST.meta && ST.meta.art) ? `<img class="rc-art" src="/static/art/${esc(a.id)}.jpg?v=1" alt="" width="560" height="840" loading="lazy" decoding="async" onerror="this.remove()">` : ""}<div class="rc-h" ${rcWho(a)}>${av(a, "lg")}<div><div class="nm">${esc(aname(a))}</div><div class="ti">${esc(atitle(a))}</div></div></div>
         <div class="du">${esc(aduty(a))}</div>
-        <div class="now">${a.status === "working" ? `<span style="color:var(--accent)">▶ ${t("working")}</span> ${esc(a.activity || "")} ${cur ? `· <a data-item="${esc(cur.id)}" href="#">${esc(cur.title)}</a>` : ""}` : `<span class="dim">${t(a.status || "idle")} ${a.last_seen ? "· " + ago(a.last_seen) : ""}</span>`}</div>
+        <div class="now">${mgrOnline(a) || (a.id === "manager" && a.status === "idle" && !liveItem(a)) ? mgrNow(a) : a.status === "working" ? `<span style="color:var(--accent)">▶ ${t("working")}</span> ${esc(a.activity || "")} ${cur ? `· <a data-item="${esc(cur.id)}" href="#">${esc(cur.title)}</a>` : ""}` : `<span class="dim">${t(a.status || "idle")} ${a.last_seen ? "· " + ago(a.last_seen) : ""}</span>`}</div>
         <div class="stats"><div><b>${nDone}</b><small>${t("closed")}</small></div><div><b>${nDone ? Math.round(first / nDone * 100) + "%" : "—"}</b><small>${t("first_pass")}</small></div><div><b>${adopted}</b><small>${t("adopted")}</small></div></div>
         ${rcLinks(a)}
         ${rcTasks(a, mine)}
@@ -173,6 +258,15 @@ function rosterPage() {
         <div class="rc-bt"><button class="btn-s" data-chat="${esc(a.id)}">${t("dm")}</button>${lookBtns(a)}</div>${window.HT ? HT.acts(a) : ""}</div>`;
     }).join("")}</div>`;
 }
+/* r-improve-1218 P3: the manager's session is always "working"; with no card in hand it is only online, and its activity line is the last thing it
+   did, maybe a day old. So: 在线 + 「上一件：…（时间）」. The time is when that line was written (activity_at, core/agents.py), left out when unknown. */
+function mgrNow(a) {
+  const en = UI.lang === "en", ms = mgrState(), x = String(a.activity || "").trim(), last = x && !/^(online|在线|watching|看着信箱)/i.test(x) ? x : "";
+  if (!ms.on) return `<span class="dim">${esc(ms.txt)}</span>`;
+  return `<span class="mg-on">● ${t("online")}</span>${last ? ` <span class="dim">${en ? "Last: " : "上一件："}${esc(last)}${a.activity_at ? (en ? ` (${agoH(a.activity_at)})` : `（${agoH(a.activity_at)}）`) : ""}</span>` : ""}`;
+}
+/* r-improve-1205 P5: the internal agent name (underthread-<id>) is not on the card any more; it is in the tooltip and in the name a screen reader says */
+const rcWho = a => { const s = esc(`${aname(a)} · ${atitle(a)} · ${a.agent_name || (UI.lang === "en" ? "main session" : "主会话")}`); return `role="group" aria-label="${s}" title="${s}"`; };
 // ===== t-agent-memory v2: 记忆 / 灵魂 pills on the role card (viewer lives in rolefiles.js; read-only) =====
 function rcLinks(a) {
   const c = window.RF && RF.counts, n = c && c !== "old" ? c[a.id] : null;
@@ -182,9 +276,9 @@ function rcLinks(a) {
 }
 function rcTasks(a, mine) {
   const x = UI.rcx[a.id] || {}, zh = UI.lang !== "en";
-  const by = s => mine.filter(i => grpOf(i) === s);
+  const by = s => mine.filter(i => laneOf(i) === s);
   const row = i => `<div class="rt-r" data-item="${esc(i.id)}" role="link" tabindex="0"><span class="rt-t">${esc(i.title)}</span><span class="tag rt-s rt-${grpOf(i)}">${rowLabel(i)}</span></div>`;
-  const groups = ["doing", "review", "todo", "waiting"].map(s => [s, by(s)]).filter(g => g[1].length);
+  const groups = ["doing", "review", "todo", "waiting", "standing"].map(s => [s, by(s)]).filter(g => g[1].length);
   const done = by("done").sort((p, q) => String(q.updated || q.created || "").localeCompare(String(p.updated || p.created || "")));
   const open = groups.map(([s, g]) => `<div class="rt-g"><b>${grpLabel(s)}</b> · ${g.length}</div>` + g.map(row).join("")).join("");
   const nrows = groups.reduce((n, g) => n + g[1].length + 1, 0);
@@ -245,10 +339,12 @@ function renderPage(scrollTop) {
   }
   if (scrollTop) page.scrollTop = 0;
   hooks.forEach(f => f("page"));
+  /* last: on a phone one of the hooks above adds the page's own head, which moves the lines */
+  if (UI.page === "settings") { logUnhold(); const l = $(".docs .dl"); if (l) { if (docList.p && !scrollTop) page.scrollTop = docList.p; if (docList.y) l.scrollTop = docList.y; } }
 }
 
 /* t-phone-docs: on a phone the opened text replaces the list, so bring the top of the docs block into view */
-const docTop = () => { if (!matchMedia("(max-width: 760px)").matches) return; requestAnimationFrame(() => { const d = document.querySelector(".docs"); if (d) d.scrollIntoView({ block: "start" }); }); };
+const docTop = () => { requestAnimationFrame(() => { const d = document.querySelector(".docs"); if (d && (matchMedia("(max-width: 760px)").matches || d.getBoundingClientRect().top < $("#page").getBoundingClientRect().top)) d.scrollIntoView({ block: "start" }); }); };
 
 function wirePages() {
   wireNotes();   /* t-notes */
@@ -271,8 +367,11 @@ function wirePages2() {
     const nr = e.target.closest("[data-nr]"); if (nr) { openItem(nr.dataset.nr); return; }   // t-home-newreplies
     if (e.target.closest("[data-nr-all]")) rdaStart(newReplies().flatMap(g => g.ms.map(m => m.id)));
     if (e.target.closest("[data-board-all]")) { UI.boardAll = true; renderPage(); }
+    const sf = e.target.closest("[data-standfold]"); if (sf) { const at = sf.dataset.standfold; lsSet("rt.standOpen." + at, !standOpen(at)); renderPage(); const b = $(`[data-standfold="${at}"]`); if (b) b.focus({ preventScroll: true }); return; }   /* r-improve-1214 P2: the click redraws the page; focus stays on the row */
     const df = e.target.closest("[data-donefold]"); if (df) { lsSet("rt.doneOpen." + df.dataset.donefold, !doneOpen(df.dataset.donefold)); renderPage(); }   // t-done-fold
-    const lf = e.target.closest("[data-logf]"); if (lf) { UI.logAgent = lf.dataset.logf; renderPage(); }
+    const lf = e.target.closest("[data-logf]"); if (lf) { UI.logAgent = lf.dataset.logf; LG.n = LOG_N; LG.rows = []; renderPage(); }
+    const lc = e.target.closest(".lg-l .it[data-item]"); if (lc) return idcGo(lc, lc.dataset.item);
+    if (e.target.closest("[data-logmore]")) logMore();
     if (e.target.closest("[data-repreq]")) api("report_request").then(() => toast(t("report_asked")));
     const rp = e.target.closest("[data-rep]"); if (rp) { UI.openRep = UI.openRep === rp.dataset.rep ? "-" : rp.dataset.rep; renderPage(); }
     const dc = e.target.closest("[data-doc]"); if (dc) { const path = dc.dataset.doc; UI.doc = path; UI.docText = ""; renderPage(); docTop();   /* t-phone-docs: show 加载中 + jump to the text at once */

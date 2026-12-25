@@ -12,9 +12,23 @@
   const phone = () => matchMedia("(max-width: 760px)").matches;
   const convMsgs = id => App.chatList ? App.chatList(id) : id === "manager" ? (App.ST.chat || []) : ((App.ST.dms || {})[id] || []);   /* ri1105-P4: + older chat once fetched */
   const clean = s => String(s || "").replace(/```[\s\S]*?```/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`>#]+/g, "").replace(/\s+/g, " ").trim();
+  /* r-improve-1216 P1: a query is a list of words (split at spaces) and every one of them has to be there. One word = as before. */
+  const wordsOf = q => [...new Set(String(q || "").split(/\s+/).filter(Boolean))];
+  // pinyin still being typed (「xue ya」) has spaces of its own: not words yet, the search waits for the characters
+  const midIME = e => !!e.isComposing && /\s/.test(e.data || "");
+  const hasAll = (lc, ws) => ws.every(w => lc.includes(w));
+  // several words: the occurrence of the first one with the most of the others close by (nth = which occurrence it is)
+  function nearest(lc, ws) {
+    let at = lc.indexOf(ws[0]), best = { at, nth: 0, n: -1 };
+    for (let k = 0; at >= 0 && k < 200 && best.n < ws.length - 1; k++, at = lc.indexOf(ws[0], at + ws[0].length)) {
+      const w = lc.slice(Math.max(0, at - 22), at + 48), n = ws.slice(1).filter(x => w.includes(x)).length;
+      if (n > best.n) best = { at, nth: k, n };
+    }
+    return best;
+  }
   // a window of text around the hit, so you see why it matched
   function around(text, q) {
-    const s = clean(text), i = s.toLowerCase().indexOf(q);
+    const s = clean(text), ws = wordsOf(q), i = ws.length ? nearest(s.toLowerCase(), ws).at : -1;
     if (i < 0 || s.length <= 60) return s.slice(0, 80);
     const a = Math.max(0, i - 22);
     return (a ? "…" : "") + s.slice(a, a + 70) + (a + 70 < s.length ? "…" : "");
@@ -26,8 +40,19 @@
     const b = Math.max(0, j - 24);
     return (a || b ? "…" : "") + w.slice(b, b + 74) + (b + 74 < w.length || i + q.length + 110 < raw.length ? "…" : "");
   }
-  const hlAll = (s, q) => { if (!q) return esc(s); const lc = s.toLowerCase(); let o = "", k = 0, i; while ((i = lc.indexOf(q, k)) >= 0) { o += esc(s.slice(k, i)) + "<mark>" + esc(s.slice(i, i + q.length)) + "</mark>"; k = i + q.length; } return o + esc(s.slice(k)); };
-  const hl = (s, q) => { const i = s.toLowerCase().indexOf(q); return i < 0 || !q ? esc(s) : esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + q.length)) + "</mark>" + esc(s.slice(i + q.length)); };
+  function hlAll(s, q) {   // every word marked; words that overlap share one mark
+    const lc = s.toLowerCase(), hits = [];
+    for (const w of wordsOf(q)) for (let i = lc.indexOf(w); i >= 0; i = lc.indexOf(w, i + w.length)) hits.push([i, i + w.length]);
+    hits.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const M = []; for (const h of hits) { const l = M[M.length - 1]; if (l && h[0] < l[1]) l[1] = Math.max(l[1], h[1]); else M.push(h); }
+    let o = "", k = 0; for (const [a, b] of M) { o += esc(s.slice(k, a)) + "<mark>" + esc(s.slice(a, b)) + "</mark>"; k = b; }
+    return o + esc(s.slice(k));
+  }
+  /* r-improve-1213 P2: a card's row drops the leading 「常驻 · 」 (its state is right under it), unless a word you typed is only there */
+  function rowTitle(title, q) {
+    const s = App.sansName ? App.sansName(title) : title, a = String(title).toLowerCase(), b = s.toLowerCase();
+    return hlAll(wordsOf(q).some(w => a.includes(w) && !b.includes(w)) ? String(title) : s, q);
+  }
   // fire a click on a throwaway node, so the app's own click handlers (both layouts) do the work
   function fire(attr, val) {
     const b = document.createElement("button"); b.type = "button"; b.hidden = true; b.setAttribute(attr, val);
@@ -70,8 +95,8 @@
       }
     }
     if (!q) return out.filter(a => a.id.startsWith("approve:") || a.id === "go:review" || a.id === "status");
-    const words = q.split(/\s+/).filter(Boolean);
-    return out.filter(a => words.every(w => a.kw.includes(w)));
+    const words = wordsOf(q);
+    return out.filter(a => hasAll(a.kw, words));
   }
 
   // ---------- the shared search ----------
@@ -118,20 +143,24 @@
     return (IX.chats = out.sort((x, y) => (Date.parse(y.t) || 0) - (Date.parse(x.t) || 0)));
   }
   // every hit, newest first, capped; perDoc limits how many hits one long draft can add
-  function hitsIn(list, q, cap, perDoc) {
-    const out = []; let total = 0;
+  // several words: a draft / message is one hit when all of them are in it, shown where they stand closest
+  function hitsIn(list, ws, cap, perDoc) {
+    const out = [], q = ws[0]; let total = 0;
     for (const d of list) {
+      if (ws.length > 1) { if (hasAll(d.lc, ws) && total++ < cap) { const b = nearest(d.lc, ws); out.push({ d, at: b.at, nth: b.nth }); } continue; }
       let i = d.lc.indexOf(q), k = 0, kept = 0, last = -1e9;
       while (i >= 0) { total++; if (out.length < cap && kept < perDoc && i - last > 90) { out.push({ d, at: i, nth: k }); kept++; last = i; } k++; i = d.lc.indexOf(q, i + q.length); }   // hits closer than 90 chars share one snippet
     }
     return { list: out, total };
   }
   function find(q, opt = {}) {
+    const ws = wordsOf(q);
     if (!opt.itemsOnly) fullDrafts();   // ri1107-P1: opening search starts it (no-op within 10 min, or when no card is slim); the # picker only needs items
-    const hit = it => [it.title, it.summary, it.id, (it.tags || []).join(" "), App.aname(App.agent(it.owner))].join(" ").toLowerCase().includes(q);
+    const hit = it => hasAll([it.title, it.summary, it.id, (it.tags || []).join(" "), App.aname(App.agent(it.owner))].join(" ").toLowerCase(), ws);
     /* r-improve-1124 P5: with a query, cards whose title has it come first, then the ones not closed; inside each group the latest activity first, as before */
-    const rk = it => (it.title || "").toLowerCase().includes(q) ? (it.stage !== "done" ? 0 : 1) : (it.stage !== "done" ? 2 : 3);
-    let items = App.items().slice().sort(App.byAct).filter(it => !q || hit(it));
+    const rk = it => hasAll((it.title || "").toLowerCase(), ws) ? (it.stage !== "done" ? 0 : 1) : (it.stage !== "done" ? 2 : 3);
+    /* r-improve-1214 P4: 最近 (nothing typed) leaves the standing cards out: they move every day by themselves and took 5 of its 6 rows. A query still finds them; so does the # picker */
+    let items = App.items().slice().sort(App.byAct).filter(it => q ? hit(it) : opt.itemsOnly || !App.standing(it)), itemN = items.length;
     if (q) items.sort((a, b) => rk(a) - rk(b));   // stable: byAct order kept inside a group
     items = items.slice(0, q ? (opt.items || 30) : (opt.recent || 8));
     if (q && App.archIx) {   // t-perf A: archived cards after the live ones (full cards once loaded, else the id / title index)
@@ -139,20 +168,21 @@
       if (App.histAll) App.histAll();   /* ri1105-P4: chat before the poll window, loaded once on the first search ("rt-hist" re-runs it) */
       const lim = opt.items || 30, seen = new Set(items.map(i => i.id));
       const arch = App.archList() ? archExtra() : App.archIx().map(([id, title, owner, d]) => ({ id, title, owner, stage: "done", kind: "task", archived: true, updated: d }));
-      if (items.length < lim) items = items.concat(arch.filter(it => !seen.has(it.id) && hit(it)).sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))).slice(0, lim - items.length));
+      if (items.length < lim) { const more = arch.filter(it => !seen.has(it.id) && hit(it)); itemN += more.length;
+        items = items.concat(more.sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || ""))).slice(0, lim - items.length)); }
     }
     const cap = opt.cap || 30;
     let convs = [], drafts = { list: [], total: 0 }, talk = { list: [], total: 0 }, chatN = 0;
     if (q) {
       const X = index();
-      drafts = hitsIn(X.drafts, q, cap, 3); talk = hitsIn(X.talk, q, cap, 1);
+      drafts = hitsIn(X.drafts, ws, cap, 3); talk = hitsIn(X.talk, ws, cap, 1);
       // t-ri1103-p5: chats list every hit (was one per person); a name match with no hit keeps the old one-line row
-      const ch = chatIx().filter(x => x.lc.includes(q)); chatN = ch.length;
-      const named = Object.values(App.ST.agents || {}).filter(a => a.enabled !== false && (App.aname(a) + " " + App.atitle(a)).toLowerCase().includes(q) && !ch.some(x => x.a.id === a.id))
+      const ch = chatIx().filter(x => hasAll(x.lc, ws)); chatN = ch.length;
+      const named = Object.values(App.ST.agents || {}).filter(a => a.enabled !== false && hasAll((App.aname(a) + " " + App.atitle(a)).toLowerCase(), ws) && !ch.some(x => x.a.id === a.id))
         .map(a => ({ a, m: convMsgs(a.id).slice(-1)[0], hit: false }));
       convs = named.concat(ch.slice(0, cap).map(x => ({ a: x.a, m: x.m, hit: true }))).slice(0, opt.convs || cap);
     }
-    return { items, convs, drafts: drafts.list, talk: talk.list, n: { drafts: drafts.total, talk: talk.total, convs: chatN }, actions: actions(q, q ? items[0] : null) };
+    return { items, convs, drafts: drafts.list, talk: talk.list, n: { items: itemN, drafts: drafts.total, talk: talk.total, convs: chatN }, actions: actions(q, q ? items[0] : null) };
   }
 
   // ---------- desktop palette ----------
@@ -163,13 +193,13 @@
   // the shared row texts for a draft / talk hit (mobile.js uses them too)
   function hitText(h, q, kind) {
     const zh = !en(), d = h.d, it = d.it;
-    if (kind === "drafts") return { who: d.who, snip: hlAll(aroundAt(d.text, h.at, q), q),
+    if (kind === "drafts") return { who: d.who, snip: hlAll(aroundAt(d.text, h.at, wordsOf(q)[0]), q),
       sub: `${esc(zh ? `草稿 v${d.vn}${d.cur ? "" : "（旧版）"}` : `Draft v${d.vn}${d.cur ? "" : " (old)"}`)} · ${esc(it.title)} · ${esc(whoN(d.who))} · ${App.when(d.t)}` };
     const m = d.m;
-    return { who: m.who === "me" ? "me" : m.who, snip: hlAll(aroundAt(d.text, h.at, q), q),
+    return { who: m.who === "me" ? "me" : m.who, snip: hlAll(aroundAt(d.text, h.at, wordsOf(q)[0]), q),
       sub: `${esc(it.title)} · ${esc(whoN(m.who))}${m.to ? " → " + esc(whoN(m.to)) : ""} · ${App.when(m.t)}` };
   }
-  const seekOf = (h, kind, q) => () => App.seekItem ? App.seekItem(h.d.it.id, kind === "drafts" ? { vkey: h.d.vkey, q, nth: h.nth } : { ti: h.d.ti, tid: h.d.m.id, q, nth: h.nth }) : App.openItem(h.d.it.id);
+  const seekOf = (h, kind, q0, q = wordsOf(q0)[0]) => () => App.seekItem ? App.seekItem(h.d.it.id, kind === "drafts" ? { vkey: h.d.vkey, q, nth: h.nth } : { ti: h.d.ti, tid: h.d.m.id, q, nth: h.nth }) : App.openItem(h.d.it.id);
   const avOf = w => w === "me" ? App.av("me", "sm") : App.av(App.agent(w), "sm");
   const kindTag = it => {
     const k = App.onYouKind(it);   /* r-improve-1130 P1 */
@@ -182,11 +212,13 @@
       <div class="pl-res" id="pl-res" role="listbox"></div><div class="pl-ft"></div></div>`;
     document.body.appendChild(el);
     const inp = $("input", el);
-    inp.addEventListener("input", () => {   // input never re-rendered (IME-safe); t-ri1103-p5: 150 ms debounce (drafts are ~0.8 MB of text)
+    const typed = e => {   // input never re-rendered (IME-safe); t-ri1103-p5: 150 ms debounce (drafts are ~0.8 MB of text)
+      if (midIME(e)) return;
       clearTimeout(P.deb); const v = inp.value.trim().toLowerCase();
       const go = () => { P.q = v; P.sel = 0; if (!v) P.tab = "all"; render(); };
       if (!v) go(); else P.deb = setTimeout(go, 150);
-    });
+    };
+    inp.addEventListener("input", typed); inp.addEventListener("compositionend", typed);
     el.addEventListener("click", e => { const t = e.target.closest("[data-pl-tab]"); if (t) { P.tab = t.dataset.plTab; P.sel = 0; render(); inp.focus(); } });
     inp.addEventListener("keydown", e => {
       if (e.isComposing) return;
@@ -215,10 +247,10 @@
     /* t-ui-fix-r2 B06: typing a page or command name (设置, 信箱, 系统状态…) put it under every card hit, so Enter opened a card.
        An action whose visible name contains the query now goes first; the rest stay in 操作 at the bottom. */
     const actRow = a => row(`<span class="pl-ic">${a.id.startsWith("approve:") ? "✓" : a.id.startsWith("dm:") ? "@" : a.id.startsWith("theme:") ? "◐" : a.id.startsWith("go:") || a.id === "mail" ? "→" : a.id === "status" ? "♥" : "·"}</span>`, esc(a.label), esc(a.sub), a.run);
-    const named = all && q ? R.actions.filter(a => !a.id.startsWith("approve:") && a.label.toLowerCase().includes(q)).slice(0, 3) : [];
+    const named = all && q ? R.actions.filter(a => !a.id.startsWith("approve:") && hasAll(a.label.toLowerCase(), wordsOf(q))).slice(0, 3) : [];
     if (named.length) html += `<div class="pl-h">${zh ? "页面和操作" : "Pages & actions"}</div>` + named.map(actRow).join("");
     if (all && R.items.length) html += `<div class="pl-h">${P.q ? (zh ? "单子" : "Items") : (zh ? "最近" : "Recent")}</div>` + R.items.slice(0, iCap).map(it =>
-      row(`<span class="pl-av">${App.av(App.agent(it.owner), "sm")}</span>`, hlAll(it.title, q), `${kindTag(it)} ${esc(App.aname(App.agent(it.owner)))} · ${App.t(it.category)} · ${App.when(it.activity)}`, () => App.openItem(it.id), zh ? "↵ 打开" : "↵ open")).join("");
+      row(`<span class="pl-av">${App.av(App.agent(it.owner), "sm")}</span>`, rowTitle(it.title, q), `${kindTag(it)} ${esc(App.aname(App.agent(it.owner)))} · ${App.t(it.category)} · ${App.when(it.activity)}`, () => App.openItem(it.id), zh ? "↵ 打开" : "↵ open")).join("");
     const more = (k, n) => all && n > shown[k] ? `<button type="button" class="pl-more" data-pl-tab="${k}">${zh ? `全部 ${n > 30 ? "30+" : n} 条 →` : `All ${n > 30 ? "30+" : n} →`}</button>` : "";
     const shown = { drafts: all ? 4 : 30, talk: all ? 4 : 30, convs: all ? 4 : 30 };
     for (const k of ["drafts", "talk"]) {
@@ -228,7 +260,7 @@
     if ((all || tab === "convs") && R.convs.length) html += `<div class="pl-h">${zh ? "对话里提到" : "In chats"}${more("convs", R.n.convs)}</div>` + R.convs.slice(0, shown.convs).map(x =>
       row(`<span class="pl-av">${App.av(x.a, "sm")}</span>`, x.hit ? `「${hlAll(around(x.m.text, P.q), P.q)}」` : esc(App.aname(x.a)),
         `${x.m ? (x.m.who === "me" ? (zh ? "你" : "You") : esc(App.aname(App.agent(x.m.who) || x.a))) + " → " + esc(x.m.who === "me" ? App.aname(x.a) : (zh ? "你" : "you")) + " · " + App.when(x.m.t) : esc(App.atitle(x.a))}`,
-        () => { fire("data-chat", x.a.id); if (x.hit && App.seekChat) App.seekChat(x.m.t, q); })).join("");
+        () => { fire("data-chat", x.a.id); if (x.hit && App.seekChat) App.seekChat(x.m.t, wordsOf(q)[0]); })).join("");
     const restA = R.actions.filter(a => !named.includes(a));
     if (all && restA.length) html += `<div class="pl-h">${zh ? "操作" : "Actions"}</div>` + restA.slice(0, P.q ? 12 : 4).map(actRow).join("");
     if (!P.rows.length && !all) html = plNone(zh ? `「${esc(tabName(tab))}」里没有找到。按 Tab 换一类。` : "Nothing here. Press Tab for another category.");
@@ -269,5 +301,5 @@
   const hook = () => { if (isOpen()) render(); };
   (function wait() { if (window.App && App.on) App.on(k => { if (k === "all") hook(); }); else setTimeout(wait, 100); })();
 
-  window.Pal = { find, actions, open, close, isOpen, around, hitText, seekOf, hlAll, tabName };
+  window.Pal = { find, actions, open, close, isOpen, around, hitText, seekOf, hlAll, rowTitle, wordsOf, midIME, tabName };
 })();

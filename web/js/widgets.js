@@ -120,7 +120,7 @@
     const ongoing = its.filter(i => i.category === "ongoing" && i.stage !== "done").sort((a, b) => ms(b.activity) - ms(a.activity));
     const imgs = []; its.slice().sort((a, b) => ms(b.activity) - ms(a.activity)).forEach(i => [...(i.draft_attachments || []), ...(i.attachments || [])].forEach(p => { if (/\.(png|jpe?g|webp|gif)$/i.test(p) && !imgs.some(x => x.p === p) && imgs.length < 9) imgs.push({ p, it: i }); }));
     const recent = its.filter(i => !i.archived).sort((a, b) => ms(b.activity || b.updated) - ms(a.activity || a.updated)).slice(0, 5);   /* t-section-titles 最近 */
-    return { recent, waiting, busy, nr, shipped, days, doing: live.filter(i => app.grpOf(i) === "doing").length, todo: live.filter(i => app.grpOf(i) === "todo").length, ongoing, rp, imgs };
+    return { recent, waiting, busy, nr, shipped, days, doing: live.filter(i => app.grpOf(i) === "doing").length, todo: live.filter(i => app.laneOf(i) === "todo").length, ongoing, rp, imgs };
   }
   /* t-onboarding P0: gone() = the widget is retired (the 开工清单 once setup is done): no tile, no calm line, and 「添加小组件」 offers it,
      whose click calls revive() to bring it back. A layout keeps its entry, so nothing has to be saved when it retires. */
@@ -204,7 +204,7 @@
         return eb("replies") + `<div class="wg-big">${D.nr.length}</div><div class="sml-who" data-item="${esc(g.it.id)}"><b>${esc(A().aname(a))}</b><span>${esc(A().mailPv ? A().mailPv(m.text, a) : String(m.text || ""))}</span></div>`; }
       const { n } = fitM(s, D.nr.length, 4);
       return eb("replies", D.nr.length) + D.nr.slice(0, n).map(g => { const m = g.ms[g.ms.length - 1], a = A().agent(m.agent);
-        return `<div class="wg-row" data-item="${esc(g.it.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${esc(g.it.title)}<small>${esc(A().mailPv ? A().mailPv(m.text, a) : String(m.text || ""))}</small></div><time>${ago(m.t)}</time></div>`; }).join("") +
+        return `<div class="wg-row" data-item="${esc(g.it.id)}"><img class="wg-av" src="${A().avatarUrl(a)}" alt=""><div class="t">${esc(sn(g.it.title, a))}<small>${esc(A().mailPv ? A().mailPv(m.text, a) : String(m.text || ""))}</small></div><time>${ago(m.t)}</time></div>`; }).join("") +
         (D.nr.length > n ? `<div class="wg-more"><span data-go="mail" data-mbf="unread">${en() ? `${D.nr.length - n} more cards ›` : `还有 ${D.nr.length - n} 张卡 · 去信箱 ›`}</span></div>` : "");
     },
     today(s, D) {
@@ -229,7 +229,7 @@
       const isR = i => RK.has(i.id.replace(/^r-/, "")), paused = i => !!D.rp[i.id.replace(/^r-/, "")];
       /* t-home-sml L: six rows, each with its next run (a fixed clock time, so the tile does not redraw as time passes) */
       const nx = i => { if (s !== "l") return ""; const t = (A().ST.schedules || []).filter(x => x.enabled && x.next && (x.routine && "r-" + x.routine === i.id || String(x.title || "").includes(i.id))).map(x => x.next).sort((a, b) => ms(a) - ms(b))[0];
-        if (!t) return ""; const d = new Date(t), td = new Date().toDateString(), tm = new Date(Date.now() + 864e5).toDateString();
+        if (!t) return ""; const d = new Date(t), td = new Date().toDateString(), tm = new Date(new Date().setDate(new Date().getDate() + 1)).toDateString();
         const day = d.toDateString() === td ? (en() ? "today" : "今天") : d.toDateString() === tm ? (en() ? "tomorrow" : "明天") : (en() ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getMonth() + 1}月${d.getDate()}日`);
         return `<small>${en() ? `next ${day} ${hm(t)}` : `下次 ${day} ${hm(t)}`}</small>`; };
       return eb("ongoing", D.ongoing.length) + D.ongoing.slice(0, s === "s" ? 2 : s === "l" ? 6 : 3).map(i => `<div class="wg-row tight${s === "l" ? " sml-on" : ""}" data-item="${esc(i.id)}"><div class="t">${esc(sn(i.title, A().agent ? A().agent(i.owner) : null))}${nx(i)}</div>${isR(i) ? `<span class="wg-tg">${paused(i) ? (en() ? "Paused" : "暂停") : (en() ? "Daily" : "每天")}</span>` : ""}</div>`).join("");
@@ -244,8 +244,10 @@
         return `<a href="${u}" target="_blank" class="lb-th" data-lb="${u}" data-kind="image" data-name="${name}" style="background-image:url('/api/thumb?p=${encodeURIComponent(x.p)}&w=360')"></a>`; }).join("")}</div>`;
     },
   };
-  const sizeBtns = (k, s) => `<span class="wg-sz">${SIZES[k].map(z => `<button type="button" data-wg-size="${k}:${z}" class="${z === s ? "on" : ""}">${z.toUpperCase()}</button>`).join("")}</span>`;
-  const editBar = (k, s, i, n) => k === "review" ? `<i class="wg-eband" aria-hidden="true"></i><button type="button" class="wg-x" data-wg-hide="${k}" title="${en() ? "Remove" : "移除"}" aria-label="${en() ? "Remove widget" : "移除这个小组件"}">−</button>${sizeBtns(k, s)}<span class="sct-pin">${en() ? "Always first · S = small, M = half, L = full width" : "固定在最上面 · S 小方块 · M 半行 · L 占满一行"}</span>` : `<i class="wg-eband" aria-hidden="true"></i><button type="button" class="wg-x" data-wg-hide="${k}" title="${en() ? "Remove" : "移除"}" aria-label="${en() ? "Remove widget" : "移除这个小组件"}">−</button>${sizeBtns(k, s)}<span class="wg-mv">${i > 0 ? `<button type="button" data-wg-move="${k}:-1">←</button>` : ""}${i < n - 1 ? `<button type="button" data-wg-move="${k}:1">→</button>` : ""}</span>`;
+  /* r-improve-1220 P3: what S / M / L give is said on the button itself (hover, screen reader), not in the title row where the three buttons covered it */
+  const szL = z => { const ph = matchMedia("(max-width: 760px)").matches; return en() ? { s: "Small: a square tile", m: ph ? "Medium: full width" : "Medium: half the row", l: ph ? "Large: full width, taller" : "Large: the full row" }[z] : { s: "小：一个小方块", m: ph ? "中：占满一行" : "中：占半行", l: ph ? "大：占满一行，更高" : "大：占满一行" }[z]; };
+  const sizeBtns = (k, s) => `<span class="wg-sz">${SIZES[k].map(z => `<button type="button" data-wg-size="${k}:${z}" title="${szL(z)}" aria-label="${szL(z)}" aria-pressed="${z === s}" class="${z === s ? "on" : ""}">${z.toUpperCase()}</button>`).join("")}</span>`;
+  const editBar = (k, s, i, n) => k === "review" ? `<i class="wg-eband" aria-hidden="true"></i><button type="button" class="wg-x" data-wg-hide="${k}" title="${en() ? "Remove" : "移除"}" aria-label="${en() ? "Remove widget" : "移除这个小组件"}">−</button>${sizeBtns(k, s)}<span class="sct-pin">${en() ? "Always first" : "固定在最上面"}</span>` : `<i class="wg-eband" aria-hidden="true"></i><button type="button" class="wg-x" data-wg-hide="${k}" title="${en() ? "Remove" : "移除"}" aria-label="${en() ? "Remove widget" : "移除这个小组件"}">−</button>${sizeBtns(k, s)}<span class="wg-mv">${i > 0 ? `<button type="button" data-wg-move="${k}:-1">←</button>` : ""}${i < n - 1 ? `<button type="button" data-wg-move="${k}:1">→</button>` : ""}</span>`;
 
   // t-home-flicker (11-03): the HTML carries wall-clock phases (--wg-fd) so a rebuilt node does not restart the sweep; they are not data,
   // so every compare strips them. Same data: keep the DOM. Changed data (C): replace only the tiles / header / tail / tray whose HTML changed,

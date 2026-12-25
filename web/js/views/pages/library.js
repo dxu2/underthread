@@ -8,7 +8,7 @@
 // Lazy: 60 tiles per batch (an IntersectionObserver on .lib-more adds the next 60), images via /api/thumb + loading=lazy, no video posters
 // (a video tile only reads its duration from the file header once it is on screen). A poll keeps the DOM unless the asset list itself changed.
 import { $ } from "../../core/util.js";
-import { dayKey, pad, whoName } from "../../core/i18n.js";
+import { dayKey, dayOff, pad, whoName } from "../../core/i18n.js";
 import { ARCH, REV, ST, UI, archAll } from "../../core/store.js";
 import { agent, agents, aname, av, ringOnce } from "../../core/av.js";
 import { fmtDur, isAudioAtt, vmBars, vmHTML, vmSync } from "../attach.js";
@@ -70,7 +70,7 @@ function libDay(ms) {
   const zh = UI.lang !== "en", d = new Date(ms), k = dayKey(d), md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   if (!ms) return zh ? "日期不明" : "Undated";
   if (k === dayKey(new Date())) return (zh ? "今天 · " : "Today · ") + md;
-  if (k === dayKey(new Date(Date.now() - 864e5))) return (zh ? "昨天 · " : "Yesterday · ") + md;
+  if (k === dayOff(-1)) return (zh ? "昨天 · " : "Yesterday · ") + md;
   return (d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + "-" : "") + md;
 }
 function libTile(a) {

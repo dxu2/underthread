@@ -87,8 +87,35 @@ def _read(p):
         return f.read()
 
 
+LEAD, KEEP = 12, 160                # the list shows ~20 characters a line: this much before the word (a CJK character counts 2), this long in all
+
+
+def _hit(title, body, words):
+    """{hit, n} for a search: the line of the body with the most of the words, cut so the first one is near its start, and how many
+    times the words appear in the note. hit is "" when only the title has them."""
+    rx = re.compile("|".join(re.escape(w) for w in sorted(set(words), key=len, reverse=True)), re.I)
+    best, top = "", 0
+    for line in body.split("\n"):
+        k = len({m.group(0).lower() for m in rx.finditer(line)})
+        if k > top:
+            best, top = line, k
+    s = _MARK.sub("", best).strip()
+    m = rx.search(s)
+    if best and not m:              # the word was part of the markdown itself
+        s = best.strip()
+        m = rx.search(s)
+    if m:
+        i, room = m.start(), LEAD
+        while i > 0 and room > 0:
+            i -= 1
+            room -= 2 if ord(s[i]) > 0x2E7F else 1
+        s = ("…" if i > 0 else "") + s[i:].lstrip()[:KEEP]
+    return {"hit": s if m else "", "n": len(rx.findall(title)) + len(rx.findall(body))}
+
+
 def list_notes(q=""):
-    """Every note, newest change first. q filters on title and body (case-insensitive, all words must appear)."""
+    """Every note, newest change first. q filters on title and body (case-insensitive, all words must appear); the rows then also say
+    where: `hit` (the matching line) and `n` (how many matches)."""
     d = ndir()
     try:
         names = os.listdir(d)
@@ -111,7 +138,10 @@ def list_notes(q=""):
             low = text.lower()
             if not all(w in low for w in words):
                 continue
-        out.append(_row(nid, text, mt))
+        r = _row(nid, text, mt)
+        if words:
+            r.update(_hit(*split(text), words))
+        out.append(r)
     out.sort(key=lambda r: int(r["mtime"]), reverse=True)
     return out
 

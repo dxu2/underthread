@@ -45,6 +45,21 @@ class Notes(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 N.path_of(bad)
 
+    def test_search_says_where(self):
+        N = self.N
+        a = N.save(None, "阳台", "先买土。\n\n- 花盆两个，底下要有洞，再买一把小铲子和一袋营养土\n- 浇水：隔天一次\n\n营养土\n")
+        r = N.list_notes("营养土")[0]
+        self.assertEqual((r["hit"], r["n"], r["first"]), ("…小铲子和一袋营养土", 2, "先买土。"))
+        self.assertEqual(N.list_notes("浇水 隔天")[0]["hit"], "浇水：隔天一次")   # the line with the most of the words, its marker not shown
+        t = N.list_notes("阳台")[0]
+        self.assertEqual((t["hit"], t["n"]), ("", 1))   # only in the title: the row shows its first line as before
+        N.save(a["id"], "阳台", "Seeds and SOIL, then more soil_mix (a+b)\n**x**", base=a["mtime"])
+        r = N.list_notes("soil")[0]
+        self.assertEqual((r["hit"], r["n"]), ("Seeds and SOIL, then more soilmix (a+b)", 2))
+        self.assertEqual(N.list_notes("a+b")[0]["n"], 1)   # a word is text, not a pattern
+        self.assertEqual(N.list_notes("**")[0]["hit"], "**x**")
+        self.assertNotIn("hit", N.list_notes()[0])
+
     def test_conflict_and_delete(self):
         N = self.N
         a = N.save(None, "t", "one")

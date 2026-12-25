@@ -303,6 +303,7 @@
  },
  "history_logs": {
   "body": {
+   "count": 39,
    "k": "logs",
    "list": [
     {
@@ -541,12 +542,14 @@
     }
    ],
    "rev": 56,
+   "start": 0,
    "total": 39
   },
   "code": 200
  },
  "history_logs_agent": {
   "body": {
+   "count": 5,
    "k": "logs",
    "list": [
     {
@@ -581,6 +584,7 @@
     }
    ],
    "rev": 56,
+   "start": 0,
    "total": 39
   },
   "code": 200
@@ -703,6 +707,7 @@
     "/static/css/mobile/09-settings-tabpill-team.css?v=<h>",
     "/static/css/mobile/10-fixes-1112.css?v=<h>",
     "/static/css/mobile/12-detail-1223.css?v=<h>",
+    "/static/css/mobile/13-search-mail-1223.css?v=<h>",
     "/static/css/team.css?v=<h>",
     "/static/css/widgets.css?v=<h>",
     "/static/css/skin-ink.css?v=<h>",
@@ -1449,6 +1454,7 @@
    "agents": {
     "artist": {
      "activity": "Sketching layouts",
+     "activity_at": "2026-01-20T08:01:50+00:00",
      "agent_name": "underthread-artist",
      "color": "#e58fa8",
      "duty": "配图、图表、样稿",
@@ -1481,6 +1487,7 @@
     },
     "director": {
      "activity": "Listing the steps",
+     "activity_at": "2026-01-20T07:35:56+00:00",
      "agent_name": "underthread-director",
      "color": "#b28dd6",
      "duty": "计划、清单、审稿",
@@ -1542,6 +1549,7 @@
     },
     "ops": {
      "activity": "Reading the calendar",
+     "activity_at": "2026-01-20T08:30:49+00:00",
      "agent_name": "underthread-ops",
      "color": "#8cc084",
      "duty": "日程、跟进、消息草稿",
@@ -1574,6 +1582,7 @@
     },
     "scout": {
      "activity": "Checking prices again",
+     "activity_at": "2026-01-20T09:22:00+00:00",
      "agent_name": "underthread-scout",
      "color": "#7fc8c2",
      "duty": "调研、比较、核实",
@@ -1638,6 +1647,7 @@
     },
     "writer": {
      "activity": "Tightening the opening",
+     "activity_at": "2026-01-20T09:25:05+00:00",
      "agent_name": "underthread-writer",
      "color": "#d8b56d",
      "duty": "文档、草稿、摘要、消息",
@@ -2693,6 +2703,7 @@
     },
     "artist": {
      "activity": "Sketching layouts",
+     "activity_at": "2026-01-20T08:01:50+00:00",
      "agent_name": "underthread-artist",
      "color": "#e58fa8",
      "duty": "配图、图表、样稿",
@@ -2728,6 +2739,7 @@
     },
     "director": {
      "activity": "Listing the steps",
+     "activity_at": "2026-01-20T07:35:56+00:00",
      "agent_name": "underthread-director",
      "color": "#b28dd6",
      "duty": "计划、清单、审稿",
@@ -2760,6 +2772,7 @@
     },
     "manager": {
      "activity": "休眠中 · 15:00 复活",
+     "activity_at": "2026-01-20T10:00:00+00:00",
      "agent_name": null,
      "color": "#e07a5f",
      "duty": "接需求、派单、排期、日报",
@@ -2792,6 +2805,7 @@
     },
     "ops": {
      "activity": "Reading the calendar",
+     "activity_at": "2026-01-20T08:30:49+00:00",
      "agent_name": "underthread-ops",
      "color": "#8cc084",
      "duty": "日程、跟进、消息草稿",
@@ -2824,6 +2838,7 @@
     },
     "scout": {
      "activity": "Checking prices again",
+     "activity_at": "2026-01-20T09:22:00+00:00",
      "agent_name": "underthread-scout",
      "color": "#7fc8c2",
      "duty": "调研、比较、核实",
@@ -2888,6 +2903,7 @@
     },
     "writer": {
      "activity": "golden status",
+     "activity_at": "2026-01-20T10:00:00+00:00",
      "agent_name": "underthread-writer",
      "color": "#d8b56d",
      "duty": "文档、草稿、摘要、消息",
@@ -4378,6 +4394,7 @@
    "agents": {
     "artist": {
      "activity": "Sketching layouts",
+     "activity_at": "2026-01-20T08:01:50+00:00",
      "agent_name": "underthread-artist",
      "color": "#e58fa8",
      "duty": "配图、图表、样稿",
@@ -4410,6 +4427,7 @@
     },
     "director": {
      "activity": "Listing the steps",
+     "activity_at": "2026-01-20T07:35:56+00:00",
      "agent_name": "underthread-director",
      "color": "#b28dd6",
      "duty": "计划、清单、审稿",
@@ -4471,6 +4489,7 @@
     },
     "ops": {
      "activity": "Reading the calendar",
+     "activity_at": "2026-01-20T08:30:49+00:00",
      "agent_name": "underthread-ops",
      "color": "#8cc084",
      "duty": "日程、跟进、消息草稿",
@@ -4503,6 +4522,7 @@
     },
     "scout": {
      "activity": "Checking prices again",
+     "activity_at": "2026-01-20T09:22:00+00:00",
      "agent_name": "underthread-scout",
      "color": "#7fc8c2",
      "duty": "调研、比较、核实",
@@ -4567,6 +4587,7 @@
     },
     "writer": {
      "activity": "Tightening the opening",
+     "activity_at": "2026-01-20T09:25:05+00:00",
      "agent_name": "underthread-writer",
      "color": "#d8b56d",
      "duty": "文档、草稿、摘要、消息",
