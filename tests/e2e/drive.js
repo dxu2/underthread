@@ -63,9 +63,10 @@ async function openView(engine, view, hash, theme, launch) {
   await sleep(600);
   return { b, ctx, p, errs };
 }
-/* finish finite animations so a shot shows the end state, not a frame mid-transition (infinite ones keep running) */
+/* finish finite animations so a shot shows the end state, not a frame mid-transition (infinite ones keep running).
+   r-improve-1212 P3: an animation driven by scrolling is left alone: finish() puts it at its end, so rows that fade as they scroll out came out faded */
 async function settle(p) {
-  await p.evaluate(() => document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getComputedTiming().iterations !== Infinity) a.finish(); } catch (_) { } }));
+  await p.evaluate(() => document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getComputedTiming().iterations !== Infinity && (!a.timeline || a.timeline === document.timeline)) a.finish(); } catch (_) { } }));
   await sleep(150);
 }
 

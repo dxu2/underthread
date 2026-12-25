@@ -22,7 +22,7 @@ const boot = async (c, look, lang, phone) => {
   await c.p.reload({ waitUntil: "load" });
   await c.p.waitForFunction(() => window.App && App.ST && App.ST.meta && !document.getElementById("ut-splash") && document.querySelector("#wg .wg-grid > .wg"), null, { timeout: 20000 });
   await c.sleep(1600);
-  await c.p.evaluate(() => document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getComputedTiming().iterations !== Infinity) a.finish(); } catch (_) { } }));
+  await c.p.evaluate(() => document.getAnimations().forEach(a => { try { if (a.effect && a.effect.getComputedTiming().iterations !== Infinity && (!a.timeline || a.timeline === document.timeline)) a.finish(); } catch (_) { } }));
   await c.sleep(200);
 };
 /* every finding in every tile; see the header for the kinds */

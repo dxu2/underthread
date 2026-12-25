@@ -2,6 +2,7 @@
  "agents": {
   "artist": {
    "activity": "Sketching layouts",
+   "activity_at": "2026-01-15T10:23:15+00:00",
    "id": "artist",
    "item": null,
    "last_seen": "2026-01-15T10:37:26+00:00",
@@ -9,6 +10,7 @@
   },
   "director": {
    "activity": "Listing the steps",
+   "activity_at": "2026-01-15T09:57:21+00:00",
    "id": "director",
    "item": null,
    "last_seen": "2026-01-15T10:11:32+00:00",
@@ -16,6 +18,7 @@
   },
   "ops": {
    "activity": "Reading the calendar",
+   "activity_at": "2026-01-15T10:52:14+00:00",
    "id": "ops",
    "item": null,
    "last_seen": "2026-01-15T11:06:25+00:00",
@@ -23,6 +26,7 @@
   },
   "scout": {
    "activity": "Checking prices again",
+   "activity_at": "2026-01-15T11:43:25+00:00",
    "id": "scout",
    "item": "fx-1",
    "last_seen": "2026-01-15T11:43:25+00:00",
@@ -33,6 +37,7 @@
   },
   "writer": {
    "activity": "Tightening the opening",
+   "activity_at": "2026-01-15T11:46:30+00:00",
    "id": "writer",
    "item": "fx-2",
    "last_seen": "2026-01-15T11:46:30+00:00",
