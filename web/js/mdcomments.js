@@ -251,6 +251,7 @@
     fab.addEventListener("mousedown", e => e.preventDefault());   // keep the selection
     box.append(bb, fab);
     index();   // marks split text nodes: map the selection side to the nodes now in the page (same flat text)
+    holdNav();
     layout();
     back();
     // focus back where you were typing (a draft or reply form survives a re-render)
@@ -269,9 +270,10 @@
     const J = C.jumps, n = C.nav, k = n ? J.findIndex(j => j.id === n.id) : -1;
     return { k, main: k >= 0 ? k : n ? Math.min(n.i, J.length - 1) : 0, prev: k >= 0 ? k - 1 : n ? Math.min(n.i, J.length) - 1 : -1, next: k >= 0 ? k + 1 : n ? n.i : 0 };
   }
+  const stepText = k => `${k + 1} / ${C.jumps.length} · ${esc(C.jumps[k].at)}`, firstText = () => `↓ ${L("第一条", "First")} · ${esc(C.jumps[0].at)}`;
   function navHTML() {
     const J = C.jumps, a = navAt(), at = esc(J[a.main].at);
-    const txt = a.k >= 0 ? `${a.k + 1} / ${J.length} · ${at}` : J.length === 1 ? `↓ ${L("去看", "Go to")} · ${at}` : a.main === 0 ? `↓ ${L("第一条", "First")} · ${at}` : `↓ ${L(`第 ${a.main + 1} 条`, `No. ${a.main + 1}`)} · ${at}`;
+    const txt = a.k >= 0 ? stepText(a.k) : J.length === 1 ? `↓ ${L("去看", "Go to")} · ${at}` : a.main === 0 ? firstText() : `↓ ${L(`第 ${a.main + 1} 条`, `No. ${a.main + 1}`)} · ${at}`;
     const arrow = (k, to, ch, zh, e) => `<button type="button" class="mdc-ar" data-nomo data-mdc="${k}" aria-disabled="${to < 0 || to >= J.length}" aria-label="${L(zh, e)}" title="${L(zh, e)}">${ch}</button>`;
     return `<span class="mdc-nav"><button type="button" class="mdc-jump" data-nomo data-mdc="jump">${txt}</button>${J.length > 1 ? arrow("prev", a.prev, "↑", "上一条评论", "Previous comment") + arrow("next", a.next, "↓", "下一条评论", "Next comment") : ""}</span>`;
   }
@@ -280,6 +282,14 @@
     const t = document.createElement("div"); t.innerHTML = navHTML();
     const a = [...nav.children], b = [...t.firstElementChild.children];
     a.forEach((x, i) => { if (x.innerHTML !== b[i].innerHTML) x.innerHTML = b[i].innerHTML; if (b[i].hasAttribute("aria-disabled")) x.setAttribute("aria-disabled", b[i].getAttribute("aria-disabled")); });
+  }
+  /* The label is as wide as its longest text, so ↑ ↓ stay under a still mouse while it changes. They used to slide: past half a button (14px)
+     the next click missed, and the mouse "entered" the bar, which put out the passage just lit. It can still shrink in a narrow bar. */
+  function holdNav() {
+    const b = C.box.querySelector(":scope > .mdc-bar .mdc-jump"); if (!b || C.jumps.length < 2) return;
+    const t = b.cloneNode(false); t.style.cssText = "position:absolute;visibility:hidden;width:max-content;height:auto"; t.removeAttribute("data-mdc");
+    t.innerHTML = [firstText(), ...C.jumps.map((_, k) => stepText(k))].map(x => `<span style="display:block">${x}</span>`).join("");
+    b.after(t); const w = t.offsetWidth; t.remove(); if (w) b.style.width = w + 1 + "px";
   }
   function navTo(id) { const i = C.jumps.findIndex(j => j.id === id); if (i >= 0) { C.nav = { id, i }; syncNav(); } }   // you tapped a mark or a card: go on from there
   let flT = 0;

@@ -36,10 +36,14 @@ module.exports = {
     const ok = await c.until(() => ev(([i, k]) => App.ST.items.some(x => x.id === i) && (App.ST.schedules || []).filter(s => s.title.includes(k)).length === 2, [id, K]), 15000);
     c.check("own data reached the page", ok);
 
+    /* a number that rolls (app.js roll()) keeps its line's height: .nr is also the name of the 新回复 block, whose margins used to reach it */
+    const rl = await ev(() => { const h = document.createElement("b"); h.style.cssText = "position:absolute;font:600 20px/1.2 sans-serif"; h.textContent = "12"; document.body.append(h); const a = h.offsetHeight; h.innerHTML = '1<span class="nr"><span class="nr-o">2</span><span class="nr-n">3</span></span>'; const b = h.offsetHeight; h.remove(); return [a, b]; });
+    c.check("a rolling digit does not make its line taller", Math.abs(rl[0] - rl[1]) <= 1, rl);
+
     /* home: 全部标为已读 */
     if (phone) {
       await c.tap("#tabbar button[data-k=home]"); await c.sleep(700); await c.until(() => ev(() => !!document.querySelector(".nr-all")), 6000);
-      const z = await zone(".nr-all"), b = await box(".nr-all"); c.check("全部标为已读: at least 32px high to the finger, same look", z[0] >= 32 && b && b.h < 24, [z, b]);
+      const z = await zone(".nr-all"), b = await box(".nr-all"); c.check("全部标为已读: 40px or more to the finger, same look", z[0] >= 40 && b && b.h < 24, [z, b]);
       await c.shot("home");
     }
 

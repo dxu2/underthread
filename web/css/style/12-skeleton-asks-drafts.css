@@ -1,7 +1,7 @@
 /* ===== t-m2-a ② number roll: one glyph window per changed digit (app.js roll()). clip-path, not overflow, so the baseline stays where the digit's is. */
-.nr { display: inline-grid; vertical-align: baseline; clip-path: inset(0 -.15em); }
-.nr > span { grid-area: 1 / 1; display: block; text-align: center; }
-.nr.nr, .nr > .nr-o, .nr > .nr-n { font: inherit; color: inherit; letter-spacing: inherit; }   /* beats label rules like .hd-stat span */
+span.nr { display: inline-grid; vertical-align: baseline; clip-path: inset(0 -.15em); }
+span.nr > span { grid-area: 1 / 1; display: block; text-align: center; }
+span.nr.nr, span.nr > .nr-o, span.nr > .nr-n { font: inherit; color: inherit; letter-spacing: inherit; }   /* beats label rules like .hd-stat span */
 
 /* ===== t-m2-a ③ skeleton: invisible for the first 150 ms (a fast answer never shows it), ONE sweep per block, removed with the block.
    Reduced motion: static bars, no sweep. */

@@ -74,7 +74,7 @@ html[data-theme] #toast::before, html[data-theme] #toast::after { display: none;
 
 /* ===== t-home-newreplies (2026-11-02): 「新回复 · N」 on the phone home and the desktop app-style home, the unread dot on card titles, and the
    highlight on the reply a card opens at. Shared by both ends (style.css), so home-app.css does not need regenerating. ===== */
-.nr { margin: 4px 0 16px; }
+div.nr { margin: 4px 0 16px; }
 .nr-h { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 6px; }
 .nr-h b { font: 600 var(--fs-15)/1.2 var(--f-sys); color: var(--ink); }
 .nr-h small { font: 600 var(--fs-13)/1 var(--f-sys); color: var(--accent); }
